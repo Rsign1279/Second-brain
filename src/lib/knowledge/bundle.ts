@@ -131,6 +131,9 @@ export async function importBundle(c: ClientBase, raw: unknown, opts: { similarT
   }
 
   for (const l of b.ledger) {
+    // A conflict may name the other unit by bundle key; store its database id for the review inbox.
+    const cw = l.candidate.conflicts_with_unit;
+    if (typeof cw === "string" && unitIds.has(cw)) l.candidate = { ...l.candidate, conflicts_with: unitIds.get(cw) };
     const r = await c.query(
       `insert into migration_ledger (run_id, candidate_key, source_id, disposition, unit_id, candidate, reasoning, reviews)
        values ($1,$2,$3,$4,$5,$6,$7,$8) on conflict (owner_id, candidate_key) do nothing`,
