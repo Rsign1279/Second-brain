@@ -1,0 +1,25 @@
+{
+  "format": "second-brain-bundle", "version": 1,
+  "run": { "label": "synthetic fixture" },
+  "entities": [
+    { "key": "e-orion", "kind": "project", "name": "Orion Tracker", "aliases": ["Orion", "OT-1"], "summary": "Synthetic project used in tests." },
+    { "key": "e-ada", "kind": "person", "name": "Ada Example", "aliases": ["Dr. Example"] },
+    { "key": "e-uni", "kind": "institution", "name": "Example University" }
+  ],
+  "sources": [
+    { "key": "s1", "kind": "manual", "external_id": "fixture-1", "title": "Fixture source one", "occurred_at": "2026-01-02T10:00:00Z" },
+    { "key": "s2", "kind": "manual", "external_id": "fixture-2", "title": "Fixture source two" }
+  ],
+  "units": [
+    { "key": "u1", "category": "project", "title": "Orion uses SQLite", "claim": "Orion Tracker stores its data in SQLite.", "entities": [{"entity":"e-orion","role":"project"}], "refs": [{"source":"s1","locator":"msg 3","excerpt":"we went with sqlite"}] },
+    { "key": "u2", "category": "project", "title": "Orion moved to Postgres", "claim": "Orion Tracker moved its data store to PostgreSQL in March 2026.", "event_date": "2026-03-01", "date_precision": "month", "supersedes": "u1", "entities": [{"entity":"e-orion"}], "refs": [{"source":"s2"}] },
+    { "key": "u3", "category": "preference", "title": "Concise answers", "claim": "Prefers concise, direct answers without filler.", "confidence": "user_stated", "refs": [{"source":"s1"}] },
+    { "key": "u4", "category": "achievement", "title": "Hackathon prize", "claim": "Won second place at a 2025 regional hackathon with Orion Tracker.", "event_date": "2025-10-12", "entities": [{"entity":"e-orion"},{"entity":"e-ada","role":"person"}], "refs": [{"source":"s2"}] },
+    { "key": "u5", "category": "academic", "title": "Applied to Example University", "claim": "Submitted an application to Example University for 2027 entry.", "sensitivity": "personal", "entities": [{"entity":"e-uni"}] },
+    { "key": "u6", "category": "technical", "title": "Secret test", "claim": "The API key is sk-ant-abcdefghijklmnop1234 and should never be stored." }
+  ],
+  "ledger": [
+    { "candidate_key": "fixture:u1", "source": "s1", "disposition": "ADD", "unit": "u1", "reasoning": "new", "reviews": [{"model":"haiku","verdict":"approve"}] },
+    { "candidate_key": "fixture:u3dup", "source": "s2", "disposition": "LINK", "unit": "u3", "reasoning": "same preference restated" }
+  ]
+}
