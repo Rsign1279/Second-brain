@@ -6,6 +6,11 @@ describe("normalization", () => {
     expect(normalizeText("The Café is REALLY great!")).toBe("cafe is great");
     expect(claimHash("Prefers concise answers.")).toBe(claimHash("prefers   CONCISE answers"));
   });
+  it("treats sentence-final periods after numbers as punctuation", () => {
+    expect(claimHash("Wants to learn Rust in 2027.")).toBe(claimHash("wants to learn RUST in 2027"));
+    expect(claimHash("Version 2.5 shipped.")).toBe(claimHash("version 2.5 shipped"));
+    expect(claimHash("Version 2.5")).not.toBe(claimHash("Version 25"));
+  });
   it("keeps numbers distinct", () => {
     expect(claimHash("Accuracy was 91.2%")).not.toBe(claimHash("Accuracy was 92.1%"));
     expect(sameNumericFacts("scored 91.2% on WESAD", "WESAD score 91.2%")).toBe(true);

@@ -1,0 +1,43 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_HOST_AUTH_METHOD: trust }
+        ports: ["54329:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      LOCAL_PG_URL: postgresql://postgres@localhost:54329/postgres
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Secret & personal-data scan
+        run: node scripts/scan-secrets.mjs
+      - uses: gitleaks/gitleaks-action@v2
+        env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+      - run: npx tsc --noEmit
+      - run: npx eslint .
+      - name: Unit + integration tests (RLS, import idempotence, restore)
+        run: npx vitest run
+      - name: Build (test auth mode for E2E)
+        run: npx next build
+        env:
+          AUTH_MODE: test
+          ALLOW_TEST_AUTH: "1"
+          NEXT_PUBLIC_SUPABASE_URL: http://localhost:9
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: not-used
+      - name: Client bundle must not contain server secrets
+        run: node scripts/check-bundle.mjs
+      - run: npx playwright install --with-deps chromium
+      - name: End-to-end tests
+        run: npx playwright test --trace off

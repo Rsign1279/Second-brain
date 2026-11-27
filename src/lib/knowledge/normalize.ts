@@ -14,7 +14,7 @@ export function normalizeText(input: string): string {
     .toLowerCase()
     .replace(/[’']/g, "")
     .replace(/[^a-z0-9%$.\s-]/g, " ")
-    .replace(/(?<!\d)\.(?!\d)/g, " ")
+    .replace(/\.(?!\d)|(?<!\d)\./g, " ") // keep only decimal points
     .split(/\s+/)
     .filter((w) => w && !FILLER.has(w))
     .join(" ")
