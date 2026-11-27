@@ -24,6 +24,7 @@ const notFound = () => Response.json({ error: "not found" }, { status: 404, head
 export async function POST(req: Request) {
   const owner = authorized(req);
   if (!owner) return notFound();
+  if (Number(req.headers.get("content-length") ?? 0) > 20 * 1024 * 1024) return Response.json({ error: "too large" }, { status: 413 });
   const text = await req.text();
   if (text.length > 20 * 1024 * 1024) return Response.json({ error: "too large" }, { status: 413 });
   let body: unknown;

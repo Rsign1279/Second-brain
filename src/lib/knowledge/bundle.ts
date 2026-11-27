@@ -5,7 +5,7 @@
  */
 import type { ClientBase } from "pg";
 import { serial } from "./serial";
-import { claimHash, redactSecrets } from "./normalize";
+import { claimHash, redactDeep, redactSecrets } from "./normalize";
 import { Bundle } from "./types";
 
 export type ImportReport = {
@@ -20,10 +20,12 @@ export type ImportReport = {
 };
 
 export async function importBundle(c: ClientBase, raw: unknown, opts: { similarToInbox?: boolean } = {}): Promise<ImportReport> {
-  const b = Bundle.parse(raw);
+  const parsed = Bundle.parse(raw);
+  // Every free-text field (titles, details, aliases, notes, ledger reviews…) is scrubbed before storage.
+  const { value: b, redactions: deepRedactions } = redactDeep(parsed);
   const rep: ImportReport = {
     runId: null, entities: { created: 0, matched: 0 }, sources: { created: 0, matched: 0 },
-    units: { added: 0, linked: 0, unchanged: 0, flaggedSimilar: 0 }, refsAdded: 0, ledgerInserted: 0, redactions: 0, warnings: [],
+    units: { added: 0, linked: 0, unchanged: 0, flaggedSimilar: 0 }, refsAdded: 0, ledgerInserted: 0, redactions: deepRedactions, warnings: [],
   };
 
   if (b.run) {
@@ -75,7 +77,6 @@ export async function importBundle(c: ClientBase, raw: unknown, opts: { similarT
   for (const u of b.units) {
     const claim = redactSecrets(u.claim);
     const orig = redactSecrets(u.original_wording);
-    rep.redactions += claim.redactions + orig.redactions;
     const hash = claimHash(claim.text);
     const existing = await c.query(`select id from knowledge_units where claim_hash=$1`, [hash]);
     let id: string;
@@ -245,7 +246,8 @@ export function toMarkdown(e: ExportedBundle): string {
 }
 
 function csvCell(v: unknown): string {
-  const s = v === null || v === undefined ? "" : typeof v === "string" ? v : JSON.stringify(v);
+  let s = v === null || v === undefined ? "" : typeof v === "string" ? v : JSON.stringify(v);
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // neutralize spreadsheet formulas
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 

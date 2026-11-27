@@ -30,6 +30,8 @@ function unitFromForm(f: FormData) {
 function message(e: unknown): FormState {
   if (e instanceof DuplicateError) return { error: "This claim already exists.", duplicateOf: e.existingId };
   if (e instanceof ZodError) return { error: e.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; ") };
+  // Database errors (they carry a SQLSTATE code) are not echoed back verbatim.
+  if (e && typeof e === "object" && "code" in e) return { error: "The change could not be saved." };
   return { error: e instanceof Error ? e.message : "Something went wrong" };
 }
 
@@ -52,7 +54,7 @@ export async function saveUnit(_: FormState, f: FormData): Promise<FormState> {
 
 export async function removeUnit(f: FormData) {
   const owner = await requireOwner();
-  await deleteUnit(owner, String(f.get("id")));
+  await deleteUnit(owner, String(f.get("id")), f.get("erase") === "1");
   revalidatePath("/", "layout");
   redirect("/");
 }

@@ -26,6 +26,11 @@ export function ownerEmail(): string {
   return e.toLowerCase();
 }
 
+/** The app never uses a browser Supabase client, so session cookies can be HttpOnly and Secure. */
+export function hardenCookie<T extends object | undefined>(options: T): T {
+  return { ...(options ?? {}), httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production" } as T;
+}
+
 export async function supabaseServer() {
   const store = await cookies();
   return createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
@@ -33,7 +38,7 @@ export async function supabaseServer() {
       getAll: () => store.getAll(),
       setAll: (list) => {
         try {
-          for (const { name, value, options } of list) store.set(name, value, options);
+          for (const { name, value, options } of list) store.set(name, value, hardenCookie(options));
         } catch {
           // Called from a Server Component; proxy.ts refreshes cookies instead.
         }
@@ -79,7 +84,10 @@ export async function currentOwner(): Promise<Owner | null> {
   } else {
     const sb = await supabaseServer();
     const { data } = await sb.auth.getUser();
-    if (data.user?.email) user = { id: data.user.id, email: data.user.email };
+    if (data.user?.email && data.user.email_confirmed_at) user = { id: data.user.id, email: data.user.email };
+    // When configured, the owner's Supabase user id must match too (RLS enforces the same id).
+    const ownerId = process.env.OWNER_USER_ID;
+    if (user && ownerId && user.id !== ownerId) return null;
   }
   if (!user) return null;
   if (user.email.toLowerCase() !== ownerEmail()) return null;

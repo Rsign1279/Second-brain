@@ -19,9 +19,10 @@ alter table app_owner enable row level security;
 -- No policies for anon/authenticated: only the migration role reads it,
 -- through the security-definer function below.
 
+-- search_path = '' and fully-qualified names: a pg_temp shadow table cannot spoof ownership.
 create or replace function public.is_owner() returns boolean
-language sql stable security definer set search_path = public as $$
-  select exists (select 1 from app_owner where owner_id = auth.uid())
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.app_owner where owner_id = auth.uid())
 $$;
 revoke all on function public.is_owner() from public;
 grant execute on function public.is_owner() to authenticated, anon;
@@ -170,19 +171,21 @@ create trigger sources_touch before update on sources for each row execute funct
 create trigger units_touch before update on knowledge_units for each row execute function touch_updated_at();
 
 create or replace function public.record_revision() returns trigger
-language plpgsql security definer set search_path = public as $$
+language plpgsql security definer set search_path = '' as $$
 begin
   if tg_op = 'INSERT' then
-    insert into knowledge_revisions (owner_id, unit_id, op, new_row) values (new.owner_id, new.id, 'insert', to_jsonb(new) - 'search');
+    insert into public.knowledge_revisions (owner_id, unit_id, op, new_row) values (new.owner_id, new.id, 'insert', to_jsonb(new) - 'search');
     return new;
   elsif tg_op = 'UPDATE' then
     if (to_jsonb(old) - 'search' - 'updated_at') is distinct from (to_jsonb(new) - 'search' - 'updated_at') then
-      insert into knowledge_revisions (owner_id, unit_id, op, old_row, new_row)
+      insert into public.knowledge_revisions (owner_id, unit_id, op, old_row, new_row)
       values (new.owner_id, new.id, 'update', to_jsonb(old) - 'search', to_jsonb(new) - 'search');
     end if;
     return new;
   else
-    insert into knowledge_revisions (owner_id, unit_id, op, old_row) values (old.owner_id, old.id, 'delete', to_jsonb(old) - 'search');
+    -- Deletes keep only metadata (no claim text), so deletion is real erasure of content.
+    insert into public.knowledge_revisions (owner_id, unit_id, op, old_row)
+    values (old.owner_id, old.id, 'delete', jsonb_build_object('title', old.title, 'category', old.category));
     return old;
   end if;
 end $$;
@@ -211,6 +214,21 @@ end $$;
 alter table knowledge_revisions enable row level security;
 create policy knowledge_revisions_owner_read on knowledge_revisions for select to authenticated
   using (owner_id = auth.uid() and public.is_owner());
-grant select on knowledge_revisions to authenticated;
+-- The owner may erase history (e.g. after deleting a unit or removing a pasted secret); never insert/update.
+create policy knowledge_revisions_owner_erase on knowledge_revisions for delete to authenticated
+  using (owner_id = auth.uid() and public.is_owner());
+grant select, delete on knowledge_revisions to authenticated;
 revoke all on knowledge_revisions from anon;
 revoke all on app_owner from anon, authenticated;
+
+-- Hardening: TRUNCATE bypasses RLS; remove it (and other DDL-ish privileges) from API roles.
+do $$
+declare t text;
+begin
+  foreach t in array array['entities','sources','knowledge_units','unit_entities','source_refs',
+                           'migration_runs','migration_ledger','knowledge_revisions','app_owner'] loop
+    execute format('revoke truncate, references, trigger on %I from authenticated, anon', t);
+  end loop;
+end $$;
+revoke execute on function public.record_revision() from anon, authenticated;
+revoke execute on function public.touch_updated_at() from anon, authenticated;

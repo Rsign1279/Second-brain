@@ -83,6 +83,8 @@ npx next build && npm run check:bundle && npm run test:e2e
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | public | Supabase Auth (the anon role has no table privileges) |
 | `OWNER_EMAIL` | server | The only email allowed to sign in |
 | `SITE_URL` | server | Canonical URL used in sign-in links |
+| `OWNER_USER_ID` | server | Supabase user id of the owner (must match `app_owner`) |
 | `MIGRATION_SECRET` | server, temporary | Enables the one-time `/api/migrate` import endpoint; remove after migration |
+| `DATABASE_TLS_INSECURE` | server, discouraged | `1` allows unverified TLS when no CA is configured |
 
 See `docs/DEPLOYMENT.md`, `docs/SECURITY.md` and `docs/DATA_OWNERSHIP.md`.

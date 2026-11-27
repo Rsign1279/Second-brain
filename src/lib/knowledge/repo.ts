@@ -2,7 +2,7 @@ import "server-only";
 import type { PoolClient } from "pg";
 import { withUser } from "@/lib/db";
 import type { Owner } from "@/lib/auth";
-import { claimHash, redactSecrets } from "./normalize";
+import { claimHash, redactDeep } from "./normalize";
 import { serial } from "./serial";
 import { EntityInput, UnitInput, type Category } from "./types";
 
@@ -197,9 +197,9 @@ export class DuplicateError extends Error {
 }
 
 export async function createUnit(owner: Owner, raw: unknown, entityIds: string[] = []) {
-  const input = UnitInput.parse(raw);
-  const claim = redactSecrets(input.claim).text;
-  const original = redactSecrets(input.original_wording).text;
+  const input = redactDeep(UnitInput.parse(raw)).value;
+  const claim = input.claim;
+  const original = input.original_wording;
   return withUser(owner.id, async (c) => {
     const hash = claimHash(claim);
     const dupe = await c.query(`select id from knowledge_units where claim_hash=$1`, [hash]);
@@ -216,9 +216,9 @@ export async function createUnit(owner: Owner, raw: unknown, entityIds: string[]
 }
 
 export async function updateUnit(owner: Owner, id: string, raw: unknown, entityIds?: string[]) {
-  const input = UnitInput.parse(raw);
-  const claim = redactSecrets(input.claim).text;
-  const original = redactSecrets(input.original_wording).text;
+  const input = redactDeep(UnitInput.parse(raw)).value;
+  const claim = input.claim;
+  const original = input.original_wording;
   return withUser(owner.id, async (c) => {
     const hash = claimHash(claim);
     const dupe = await c.query(`select id from knowledge_units where claim_hash=$1 and id<>$2`, [hash, id]);
@@ -260,10 +260,12 @@ export async function resolveConflict(owner: Owner, keepId: string, otherId: str
   });
 }
 
-export async function deleteUnit(owner: Owner, id: string) {
+export async function deleteUnit(owner: Owner, id: string, eraseHistory = false) {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error("not found");
   return withUser(owner.id, async (c) => {
     const r = await c.query(`delete from knowledge_units where id=$1`, [id]);
     if (r.rowCount !== 1) throw new Error("not found");
+    if (eraseHistory) await c.query(`delete from knowledge_revisions where unit_id=$1`, [id]);
   });
 }
 
@@ -313,7 +315,7 @@ export async function getEntity(owner: Owner, id: string) {
 }
 
 export async function upsertEntity(owner: Owner, raw: unknown, id?: string) {
-  const input = EntityInput.parse(raw);
+  const input = redactDeep(EntityInput.parse(raw)).value;
   return withUser(owner.id, async (c) => {
     if (id) {
       const r = await c.query(`update entities set kind=$2,name=$3,aliases=$4,summary=$5,details=$6 where id=$1`,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { claimHash, jaccard, normalizeText, redactSecrets, sameNumericFacts } from "@/lib/knowledge/normalize";
+import { claimHash, jaccard, normalizeText, redactDeep, redactSecrets, sameNumericFacts } from "@/lib/knowledge/normalize";
 
 describe("normalization", () => {
   it("ignores case, punctuation, accents and filler words", () => {
@@ -32,6 +32,13 @@ describe("secret redaction", () => {
     ["password: hunter2hunter2"],
     ["postgresql://postgres:supersecret@db.example.co:5432/postgres"],
     ["ey" + "JhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghijklmnopqrstu"],
+    ["sk" + "_live_51Habcdefghijklmnopqrstu"],
+    ["Bearer abcdefghijklmnopqrstuvwxyz123456"],
+    ["AI" + "zaSyA-abcdefghijklmnopqrstuvwxyz12345"],
+    ["np" + "m_abcdefghijklmnopqrstuvwxyz0123456789"],
+    ["mysql://root:pw123456@db.internal:3306/app"],
+    ["the password is hunter2hunter2"],
+    ["password = 'my long pass phrase'"],
   ])("redacts %s", (s) => {
     const r = redactSecrets(`value ${s} end`);
     expect(r.redactions).toBeGreaterThan(0);
@@ -39,5 +46,13 @@ describe("secret redaction", () => {
   });
   it("leaves ordinary text alone", () => {
     expect(redactSecrets("I prefer TypeScript and Postgres").redactions).toBe(0);
+  });
+});
+
+describe("deep redaction", () => {
+  it("scrubs nested strings in details/aliases", () => {
+    const r = redactDeep({ title: "key gh" + "p_abcdefghijklmnopqrstuvwxyz0123456789", details: { notes: ["token: abcdefgh12345"] } });
+    expect(JSON.stringify(r.value)).not.toMatch(/ghp_|abcdefgh12345/);
+    expect(r.redactions).toBe(2);
   });
 });

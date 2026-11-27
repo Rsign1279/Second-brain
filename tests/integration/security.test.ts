@@ -108,3 +108,43 @@ describe("secret handling", () => {
     expect(claim).toContain("[REDACTED]");
   });
 });
+
+describe("red-team regressions", () => {
+  it("a pg_temp shadow app_owner table cannot spoof ownership", async () => {
+    const res = await asUser(OTHER, async (c) => {
+      try {
+        await c.query(`create temp table app_owner (owner_id uuid)`);
+        await c.query(`insert into app_owner values ($1)`, [OTHER]);
+      } catch { /* no TEMP privilege is also a pass */ }
+      const owner = (await c.query(`select public.is_owner() as o`)).rows[0].o;
+      let inserted = false;
+      try {
+        await c.query(`insert into knowledge_units (category,title,claim,claim_hash) values ('other','x','spoof','h-spoof')`);
+        inserted = true;
+      } catch { /* expected */ }
+      return { owner, inserted };
+    });
+    expect(res).toEqual({ owner: false, inserted: false });
+  });
+
+  it("API roles cannot TRUNCATE (which bypasses RLS)", async () => {
+    await expect(asUser(OTHER, (c) => c.query(`truncate knowledge_units cascade`))).rejects.toThrow(/permission denied/);
+    await expect(asUser(OWNER, (c) => c.query(`truncate knowledge_units cascade`))).rejects.toThrow(/permission denied/);
+  });
+
+  it("deleting a unit keeps no claim text in history; owner can erase history", async () => {
+    const a = await admin();
+    const u = await a.query(`select id from knowledge_units where title='Concise answers'`);
+    await a.end();
+    const id = u.rows[0].id;
+    const rows = await asUser(OWNER, async (c) => {
+      await c.query(`delete from knowledge_units where id=$1`, [id]);
+      const del = (await c.query(`select old_row from knowledge_revisions where unit_id=$1 and op='delete'`, [id])).rows[0].old_row;
+      await c.query(`delete from knowledge_revisions where unit_id=$1`, [id]);
+      const left = (await c.query(`select count(*)::int n from knowledge_revisions where unit_id=$1`, [id])).rows[0].n;
+      return { del, left };
+    });
+    expect(rows.del).not.toHaveProperty("claim");
+    expect(rows.left).toBe(0);
+  });
+});

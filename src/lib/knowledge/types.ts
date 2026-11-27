@@ -96,8 +96,8 @@ export const BundleRef = z.object({
 });
 export const BundleUnit = UnitInput.extend({
   key: z.string().min(1).max(200),
-  entities: z.array(z.object({ entity: z.string(), role: z.enum(["about", "project", "person", "organization", "mentions"]).default("about") })).default([]),
-  refs: z.array(BundleRef).default([]),
+  entities: z.array(z.object({ entity: z.string().max(200), role: z.enum(["about", "project", "person", "organization", "mentions"]).default("about") })).default([]),
+  refs: z.array(BundleRef).max(500).default([]),
   supersedes: z.string().nullable().default(null),
   recorded_at: z.string().datetime({ offset: true }).nullable().default(null),
 });
@@ -114,9 +114,9 @@ export const Bundle = z.object({
   format: z.literal("second-brain-bundle"),
   version: z.literal(1),
   run: z.object({ label: z.string().min(1).max(200), notes: z.string().max(5000).default("") }).optional(),
-  entities: z.array(BundleEntity).default([]),
-  sources: z.array(BundleSource).default([]),
-  units: z.array(BundleUnit).default([]),
-  ledger: z.array(BundleLedger).default([]),
+  entities: z.array(BundleEntity).max(20000).default([]),
+  sources: z.array(BundleSource).max(20000).default([]),
+  units: z.array(BundleUnit).max(50000).default([]),
+  ledger: z.array(BundleLedger).max(100000).default([]),
 });
 export type Bundle = z.infer<typeof Bundle>;

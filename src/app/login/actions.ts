@@ -1,6 +1,6 @@
 "use server";
 
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { timingSafeEqual } from "node:crypto";
 import { authMode, makeTestSession, ownerEmail, supabaseServer, TEST_COOKIE } from "@/lib/auth";
@@ -34,8 +34,9 @@ export async function sendLink(_: LoginState, form: FormData): Promise<LoginStat
   const generic = { info: "If that address belongs to the owner, a sign-in link is on its way." };
   if (!email) return { error: "Enter your email." };
   if (authMode() === "test" || email !== ownerEmail()) return generic;
-  const h = await headers();
-  const origin = process.env.SITE_URL ?? `https://${h.get("host")}`;
+  // Never derive the redirect from the request's Host header.
+  const origin = process.env.SITE_URL;
+  if (!origin) return { error: "Sign-in links are not configured (SITE_URL)." };
   const sb = await supabaseServer();
   await sb.auth.signInWithOtp({ email, options: { shouldCreateUser: false, emailRedirectTo: `${origin}/auth/callback` } });
   return generic;

@@ -129,7 +129,10 @@ export default async function UnitPage(props: PageProps<"/knowledge/[id]">) {
           ) : null}
           <form action={removeUnit}>
             <input type="hidden" name="id" value={u.id} />
-            <ConfirmButton className={btn.danger} message="Delete this knowledge unit permanently? Its revision history is kept.">Delete permanently</ConfirmButton>
+            <div className="flex flex-col items-start gap-2">
+              <ConfirmButton className={btn.danger} message="Delete this knowledge unit? Its title stays in the audit history.">Delete</ConfirmButton>
+              <label className="flex items-center gap-1.5 text-[12px] text-muted"><input type="checkbox" name="erase" value="1" /> Also erase all revision history</label>
+            </div>
           </form>
         </aside>
       </div>

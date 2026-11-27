@@ -57,9 +57,27 @@ const SECRET_PATTERNS: RegExp[] = [
   /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g,
   /\bsb[ps]_[A-Za-z0-9]{20,}\b/g,
   /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
-  /\b(password|passwd|pwd|secret|api[_-]?key|token)\s*[:=]\s*\S{6,}/gi,
-  /postgres(?:ql)?:\/\/[^\s:@]+:[^\s@]+@\S+/g,
+  /\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{16,}\b/g,
+  /\bAIza[0-9A-Za-z_-]{30,}\b/g,
+  /\bnpm_[A-Za-z0-9]{30,}\b/g,
+  /\bvercel_[A-Za-z0-9]{20,}\b/g,
+  /\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{16,}/g,
+  /\bssh-(?:rsa|ed25519|dss) AAAA[0-9A-Za-z+/=]{40,}/g,
+  /\b(password|passwd|passphrase|pwd|secret|api[_-]?key|access[_-]?key|token|recovery[_ ]codes?)\s*(?:[:=]|\bis\b)\s*(?:"[^"]{4,}"|'[^']{4,}'|\S{4,})/gi,
+  /\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s:@/]+:[^\s@/]+@\S+/gi,
 ];
+
+/** Applies redactSecrets to every string inside a JSON-like value. */
+export function redactDeep<T>(value: T): { value: T; redactions: number } {
+  let count = 0;
+  const walk = (v: unknown): unknown => {
+    if (typeof v === "string") { const r = redactSecrets(v); count += r.redactions; return r.text; }
+    if (Array.isArray(v)) return v.map(walk);
+    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]));
+    return v;
+  };
+  return { value: walk(value) as T, redactions: count };
+}
 
 export function redactSecrets(s: string): { text: string; redactions: number } {
   let count = 0;

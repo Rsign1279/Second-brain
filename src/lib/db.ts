@@ -5,18 +5,43 @@ declare global {
   var __sbPool: Pool | undefined;
 }
 
+export function isLocalDatabase(url: string): boolean {
+  try {
+    const u = new URL(url);
+    const host = decodeURIComponent(u.hostname).replace(/^\[|\]$/g, "");
+    if (!host || host.startsWith("/")) return true; // unix socket
+    return host === "localhost" || host === "127.0.0.1" || host === "::1";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * TLS policy: local databases use no TLS; remote databases require a verified
+ * certificate (DATABASE_CA_CERT). Unverified TLS is only possible with the
+ * explicit, documented opt-out DATABASE_TLS_INSECURE=1.
+ */
+export function sslConfig(url: string, env: NodeJS.ProcessEnv = process.env) {
+  if (isLocalDatabase(url)) return undefined;
+  const ca = env.DATABASE_CA_CERT?.replace(/\\n/g, "\n");
+  if (ca) return { ca, rejectUnauthorized: true };
+  if (env.DATABASE_TLS_INSECURE === "1") return { rejectUnauthorized: false };
+  throw new Error("DATABASE_CA_CERT is required for a remote database (or set DATABASE_TLS_INSECURE=1 knowingly)");
+}
+
 function makePool(): Pool {
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is not configured");
-  const local = /@(localhost|127\.0\.0\.1)|host=\/|^postgres(ql)?:\/\/[^@]*@\//.test(url) || url.includes("%2Ftmp");
-  const ca = process.env.DATABASE_CA_CERT?.replace(/\\n/g, "\n");
   const cleaned = url.replace(/([?&])sslmode=[^&]*&?/, "$1").replace(/[?&]$/, "");
-  return new Pool({
+  const p = new Pool({
     connectionString: cleaned,
     max: Number(process.env.DATABASE_POOL_MAX ?? 3),
     idleTimeoutMillis: 10_000,
-    ssl: local ? undefined : ca ? { ca, rejectUnauthorized: true } : { rejectUnauthorized: false },
+    ssl: sslConfig(url),
   });
+  // An idle client error (e.g. database restart) must not crash the process.
+  p.on("error", (e) => console.error("db pool error", (e as { code?: string }).code ?? "unknown"));
+  return p;
 }
 
 export function pool(): Pool {
