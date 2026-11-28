@@ -17,6 +17,7 @@ export default async function SearchPage(props: PageProps<"/search">) {
   const from = one("from");
   const to = one("to");
   const evidence = one("evidence");
+  const reviewView = one("review");
   const valid = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
   const filter = {
     categories: category && (CATEGORIES as readonly string[]).includes(category) ? [category] : undefined,
@@ -25,16 +26,24 @@ export default async function SearchPage(props: PageProps<"/search">) {
     from: valid(from) ? from : undefined,
     to: valid(to) ? to : undefined,
     hasEvidence: evidence === "with" ? true : evidence === "without" ? false : undefined,
+    reviewState: reviewView === "rejected" || reviewView === "inbox" ? reviewView : undefined,
   };
+  const badCategory = Boolean(category) && !(CATEGORIES as readonly string[]).includes(category);
+  const LIMIT = q ? 50 : 100;
   const [result, projects] = await Promise.all([
-    q ? search(owner, q, filter) : listUnits(owner, { ...filter, limit: 100 }).then((hits) => ({ hits, entities: [] })),
+    q ? search(owner, q, { ...filter, limit: LIMIT }) : listUnits(owner, { ...filter, limit: LIMIT }).then((hits) => ({ hits, entities: [] })),
     listEntities(owner, ["project", "person", "organization", "institution"]),
   ]);
-  const filtered = Boolean(category || status || entity || from || to || evidence);
+  const filtered = Boolean(category || status || entity || from || to || evidence || reviewView);
+  const capped = result.hits.length >= LIMIT;
+  const countText = q
+    ? `${capped ? `Top ${LIMIT}` : result.hits.length} result${result.hits.length === 1 ? "" : "s"} for “${q}”${capped ? " — refine the query or add filters to narrow it" : ""}`
+    : capped ? `Showing the ${LIMIT} most recently updated matches — add filters to narrow` : `${result.hits.length} matching unit${result.hits.length === 1 ? "" : "s"}`;
 
   return (
     <>
-      <PageHeader title="Search" subtitle={q ? `${result.hits.length} result${result.hits.length === 1 ? "" : "s"} for “${q}”` : "Search everything, or filter to browse."} />
+      <PageHeader title="Search" subtitle={q || filtered ? countText : "Search everything, or filter to browse."} />
+      {badCategory ? <p role="status" className="mb-4 rounded-md border border-line px-3 py-2 text-warn">Unknown category “{category}” — showing all categories.</p> : null}
       <form className="mb-6 space-y-3" role="search">
         <div className="flex gap-2">
           <label htmlFor="q" className="sr-only">Query</label>
@@ -80,6 +89,14 @@ export default async function SearchPage(props: PageProps<"/search">) {
                 <option value="">Any</option>
                 <option value="with">Has source evidence</option>
                 <option value="without">No source evidence</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="review" className={label}>Review state</label>
+              <select id="review" name="review" defaultValue={reviewView} className={input}>
+                <option value="">Approved (live)</option>
+                <option value="inbox">Awaiting review</option>
+                <option value="rejected">Rejected</option>
               </select>
             </div>
           </div>

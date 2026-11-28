@@ -15,6 +15,7 @@ const GROUPS: { label?: string; items: { href: string; label: string; key?: stri
       { href: "/professional", label: "Experience & achievements" },
       { href: "/people", label: "People & organizations" },
       { href: "/decisions", label: "Decisions" },
+      { href: "/technical", label: "Technical, research & tasks" },
     ],
   },
   { label: "Explore", items: [{ href: "/graph", label: "Knowledge graph" }, { href: "/timeline", label: "Timeline" }] },
@@ -75,7 +76,7 @@ export function Nav({ email, reviewCount }: { email: string; reviewCount: number
           ref={searchRef}
           type="search"
           placeholder="Search…  ⌘K"
-          className="h-8 w-full rounded-md border border-line-strong bg-panel px-2.5 text-[13px] placeholder:text-faint focus:border-accent focus:outline-none"
+          className="h-8 w-full rounded-md border border-field bg-panel px-2.5 text-[13px] placeholder:text-faint focus:border-accent focus:outline-none"
         />
       </form>
       <nav aria-label="Main" className="flex-1 overflow-y-auto px-2 pb-4">
@@ -117,6 +118,7 @@ export function Nav({ email, reviewCount }: { email: string; reviewCount: number
 
   return (
     <>
+      <a href="#main" className="skip-link">Skip to content</a>
       <div className="sticky top-0 z-30 flex h-12 items-center gap-3 border-b border-line bg-bg/95 px-4 backdrop-blur md:hidden">
         <button aria-label="Open navigation" aria-expanded={open} onClick={() => setOpen(true)} className="-ml-1 rounded p-1.5 hover:bg-sunken">
           <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden><path d="M2 4.5h14M2 9h14M2 13.5h14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
@@ -125,8 +127,8 @@ export function Nav({ email, reviewCount }: { email: string; reviewCount: number
       </div>
       {open ? <div className="fixed inset-0 z-40 bg-black/30 md:hidden" onClick={() => setOpen(false)} aria-hidden /> : null}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-line bg-bg pt-3 transition-transform md:sticky md:top-0 md:z-0 md:h-dvh md:translate-x-0 ${
-          open ? "translate-x-0" : "-translate-x-full"
+        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-line bg-bg pt-3 transition-transform md:visible md:sticky md:top-0 md:z-0 md:h-dvh md:translate-x-0 ${
+          open ? "visible translate-x-0" : "invisible -translate-x-full"
         }`}
       >
         <Link href="/" className="mb-3 flex items-center gap-2 px-4 font-semibold tracking-tight">

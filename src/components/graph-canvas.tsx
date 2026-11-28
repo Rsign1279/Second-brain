@@ -137,6 +137,17 @@ export function GraphCanvas({ nodes, edges, focusId }: { nodes: GNode[]; edges: 
 
   const pos = useMemo(() => new Map(layout(nodes, edges).map((p) => [p.id, p])), [nodes, edges]);
   const byId = useMemo(() => new Map(nodes.map((n) => [n.id, n])), [nodes]);
+  // Frame the main cluster: fit the 5th–95th percentile of node positions into the canvas.
+  const fit = useMemo(() => {
+    const ps = [...pos.values()];
+    if (!ps.length) return { x: 0, y: 0, k: 1 };
+    const q = (arr: number[], f: number) => { const a = [...arr].sort((m, n) => m - n); return a[Math.min(a.length - 1, Math.max(0, Math.round(f * (a.length - 1))))]; };
+    const xs = ps.map((p) => p.x), ys = ps.map((p) => p.y);
+    const lo = ps.length > 10 ? 0.05 : 0, hi = ps.length > 10 ? 0.95 : 1;
+    const x0 = q(xs, lo) - 60, x1 = q(xs, hi) + 60, y0 = q(ys, lo) - 50, y1 = q(ys, hi) + 50;
+    const k = Math.min(W / Math.max(x1 - x0, 1), H / Math.max(y1 - y0, 1), 1.8);
+    return { k, x: (W - (x1 - x0) * k) / 2 - x0 * k, y: (H - (y1 - y0) * k) / 2 - y0 * k };
+  }, [pos]);
   const maxUnits = useMemo(() => Math.max(1, ...nodes.map((n) => n.units)), [nodes]);
   const neighbours = useMemo(() => {
     const m = new Map<string, Set<string>>();
@@ -219,6 +230,7 @@ export function GraphCanvas({ nodes, edges, focusId }: { nodes: GNode[]; edges: 
         onPointerCancel={onPointerUp}
       >
         <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
+        <g transform={`translate(${fit.x} ${fit.y}) scale(${fit.k})`}>
           {edges.map((e, i) => {
             const a = pos.get(e.source), b = pos.get(e.target);
             if (!a || !b) return null;
@@ -269,6 +281,7 @@ export function GraphCanvas({ nodes, edges, focusId }: { nodes: GNode[]; edges: 
               </g>
             );
           })}
+        </g>
         </g>
       </svg>
 

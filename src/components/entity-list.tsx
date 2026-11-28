@@ -14,9 +14,9 @@ export async function EntityList({ title, subtitle, groups, newKind }: { title: 
         const list = all.filter((e) => g.kinds.includes(e.kind));
         return list.length ? (
           <Section key={g.title} title={`${g.title} (${list.length})`}>
-            <ul className="grid gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-2">
+            <ul className="grid gap-2 sm:grid-cols-2">
               {list.map((e) => (
-                <li key={e.id} className="bg-panel">
+                <li key={e.id} className="overflow-hidden rounded-lg border border-line bg-panel">
                   <Link href={e.kind === "project" ? `/projects/${e.id}` : `/entities/${e.id}`} className="block h-full px-4 py-3 hover:bg-sunken">
                     <div className="flex items-baseline justify-between gap-2">
                       <span className="font-medium">{e.name}</span>

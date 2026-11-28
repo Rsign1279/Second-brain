@@ -23,7 +23,7 @@ export default async function UnitPage(props: PageProps<"/knowledge/[id]">) {
         subtitle={<span className="flex flex-wrap items-center gap-1.5"><CategoryBadge category={u.category} /><StatusBadges status={u.status} confidence={u.confidence} sensitivity={u.sensitivity} review={u.review_state} /></span>}
         actions={<>
           <LinkButton href={`/knowledge/${u.id}/edit`}>Edit</LinkButton>
-          <LinkButton href={`/knowledge/new?supersedes=${u.id}`}>Record an update</LinkButton>
+          {u.status !== "superseded" ? <LinkButton href={`/knowledge/new?supersedes=${u.id}`}>Record an update</LinkButton> : null}
         </>}
       />
       {successor ? (

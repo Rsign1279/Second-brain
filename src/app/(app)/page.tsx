@@ -23,12 +23,12 @@ export default async function OverviewPage() {
     <>
       <PageHeader
         title="Overview"
-        subtitle={total ? `${total} knowledge units · ${current} current` : "Your knowledge base is empty."}
+        subtitle={total ? `${total} approved knowledge units (${current} current, ${total - current} historical)${(review.inbox ?? 0) + (review.conflict ?? 0) ? ` · ${(review.inbox ?? 0) + (review.conflict ?? 0)} awaiting review` : ""}` : "Your knowledge base is empty."}
         actions={<><LinkButton href="/knowledge/new">New knowledge</LinkButton><LinkButton href="/context" variant="primary">Build AI context</LinkButton></>}
       />
 
-      <Panel className="mb-8 grid grid-cols-2 divide-line sm:grid-cols-4 sm:divide-x [&>*]:border-line max-sm:[&>*:nth-child(-n+2)]:border-b">
-        <Stat label="Knowledge units" value={total} hint={`${byCat.size} categories`} href="/search" />
+      <Panel className="mb-8 grid grid-cols-2 lg:grid-cols-4 lg:divide-x divide-line [&>*]:border-line max-lg:[&>*:nth-child(-n+2)]:border-b">
+        <Stat label="Approved knowledge" value={total} hint={`${byCat.size} categories`} href="/search" />
         <Stat label="Awaiting review" value={(review.inbox ?? 0) + (review.conflict ?? 0)} hint={review.conflict ? `${review.conflict} conflicts` : "no conflicts"} href="/review" />
         <Stat label="Sources processed" value={`${src.processed ?? 0}/${srcTotal}`} hint={src.inaccessible ? `${src.inaccessible} inaccessible` : "inventoried sources"} href="/migration" />
         <Stat label="Duplicates avoided" value={linked} hint={`${ledgerTotal} migration decisions`} href="/migration" />

@@ -36,7 +36,7 @@ test("resolve a conflict from the review inbox", async ({ page }) => {
   await signIn(page);
   await page.goto("/review");
   await expect(page.getByText("Hackathon first place").first()).toBeVisible();
-  await page.getByRole("button", { name: "New replaces old" }).first().click();
+  await page.getByRole("button", { name: /This replaces “Hackathon prize”/ }).first().click();
   await expect(page.getByText("Hackathon first place")).toHaveCount(0);
   await page.goto("/search?q=hackathon");
   await page.getByRole("link", { name: /Hackathon prize/ }).click();
@@ -70,4 +70,36 @@ test("encrypted backup download and restore", async ({ page }) => {
   await page.getByLabel("Backup passphrase").fill("a long backup passphrase");
   await page.getByRole("button", { name: "Import", exact: true }).click();
   await expect(page.getByText("Import report")).toBeVisible();
+});
+
+test("QA regressions: negation, form keeps input on error, deleting an update restores the original", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/search?q=Orion%20-SQLite");
+  await expect(page.getByRole("link", { name: /Orion moved to Postgres/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Orion uses SQLite/ })).toHaveCount(0);
+
+  await page.goto("/knowledge/new?category=goal");
+  await page.getByLabel("Title").fill("Date order test");
+  await page.getByLabel(/^Claim/).fill("A claim whose end date is before its start date.");
+  await page.getByLabel("Event date", { exact: true }).fill("2026-05-05");
+  await page.getByLabel("Event end (optional)").evaluate((el: HTMLInputElement) => { el.removeAttribute("min"); el.value = "2025-01-01"; });
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("The event end date must be on or after the event date.")).toBeVisible();
+  await expect(page.getByLabel("Title")).toHaveValue("Date order test");
+  await expect(page.getByLabel(/^Claim/)).toHaveValue("A claim whose end date is before its start date.");
+
+  await page.goto("/search?q=weekly%20review");
+  await page.getByRole("link", { name: /Weekly review/ }).click();
+  await page.waitForURL(/\/knowledge\/[0-9a-f-]{36}$/);
+  const original = page.url();
+  await page.getByRole("link", { name: "Record an update" }).click();
+  await page.getByLabel(/^Claim/).fill("Does a weekly review every Saturday morning.");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Earlier versions")).toBeVisible();
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Delete" }).click();
+  await page.waitForURL((u) => !u.pathname.startsWith("/knowledge/"));
+  await page.goto(original);
+  await expect(page.getByText("Superseded by")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Record an update" })).toBeVisible();
 });

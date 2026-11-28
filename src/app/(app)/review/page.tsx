@@ -10,7 +10,9 @@ type Item = Awaited<ReturnType<typeof reviewQueue>>[number];
 
 function Card({ u }: { u: Item }) {
   const isConflict = u.review_state === "conflict";
-  const other = (u.conflicts_with && /^[0-9a-f-]{36}$/i.test(u.conflicts_with) ? u.conflicts_with : null) ?? u.similar[0]?.id ?? null;
+  // Only a recorded counterpart is acted on automatically; similar items must be chosen explicitly.
+  const cp = u.counterpart;
+  const other = cp?.id ?? null;
   return (
     <li>
       <Panel className="p-4">
@@ -21,9 +23,9 @@ function Card({ u }: { u: Item }) {
         </div>
         <p className="mt-1.5">{u.claim}</p>
         {u.reasoning ? <p className="mt-1.5 text-muted"><span className="text-faint">Why it is here: </span>{u.reasoning}</p> : null}
-        {u.similar.length ? (
+        {u.similar.length && !(isConflict && cp) ? (
           <div className="mt-3">
-            <p className="mb-1 text-[12px] font-medium text-muted">{isConflict ? "Conflicts with / similar existing" : "Similar existing"}</p>
+            <p className="mb-1 text-[12px] font-medium text-muted">Similar existing</p>
             <ul className="space-y-1 border-l-2 border-line pl-3">
               {u.similar.map((s) => (
                 <li key={s.id} className="text-[13px]">
@@ -40,12 +42,30 @@ function Card({ u }: { u: Item }) {
           <form action={review}><input type="hidden" name="id" value={u.id} /><input type="hidden" name="state" value="rejected" /><button className={btn.secondary}>Reject</button></form>
           <Link href={`/knowledge/${u.id}/edit`} className={btn.ghost}>Edit first</Link>
         </div>
-        {isConflict && other ? (
-          <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-line pt-3">
-            <span className="text-[12px] text-muted">Resolve conflict:</span>
-            <form action={resolve}><input type="hidden" name="keep" value={u.id} /><input type="hidden" name="other" value={other} /><input type="hidden" name="action" value="supersede" /><button className={btn.secondary}>New replaces old</button></form>
-            <form action={resolve}><input type="hidden" name="keep" value={other} /><input type="hidden" name="other" value={u.id} /><input type="hidden" name="action" value="reject" /><button className={btn.secondary}>Keep old, reject new</button></form>
-            <form action={resolve}><input type="hidden" name="keep" value={u.id} /><input type="hidden" name="other" value={other} /><input type="hidden" name="action" value="keep_both" /><button className={btn.secondary}>Keep both</button></form>
+        {isConflict && cp && other ? (
+          <div className="mt-3 border-t border-line pt-3">
+            <p className="text-[13px]"><span className="text-muted">Conflicts with </span>
+              <Link href={`/knowledge/${cp.id}`} className="font-medium hover:underline">{cp.title}</Link>
+              <span className="text-muted"> — {cp.claim}</span></p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <form action={resolve}><input type="hidden" name="keep" value={u.id} /><input type="hidden" name="other" value={other} /><input type="hidden" name="action" value="supersede" /><button className={btn.secondary}>This replaces “{cp.title}”</button></form>
+              <form action={resolve}><input type="hidden" name="keep" value={other} /><input type="hidden" name="other" value={u.id} /><input type="hidden" name="action" value="reject" /><button className={btn.secondary}>Keep “{cp.title}”, reject this</button></form>
+              <form action={resolve}><input type="hidden" name="keep" value={u.id} /><input type="hidden" name="other" value={other} /><input type="hidden" name="action" value="keep_both" /><button className={btn.secondary}>Keep both</button></form>
+            </div>
+          </div>
+        ) : isConflict && u.similar.length ? (
+          <div className="mt-3 border-t border-line pt-3">
+            <p className="mb-1 text-[12px] text-muted">No counterpart was recorded. Choose the unit this one replaces, if any:</p>
+            <ul className="space-y-1">
+              {u.similar.map((s) => (
+                <li key={s.id}>
+                  <form action={resolve} className="inline">
+                    <input type="hidden" name="keep" value={u.id} /><input type="hidden" name="other" value={s.id} /><input type="hidden" name="action" value="supersede" />
+                    <button className={btn.ghost}>This replaces “{s.title}”</button>
+                  </form>
+                </li>
+              ))}
+            </ul>
           </div>
         ) : null}
       </Panel>

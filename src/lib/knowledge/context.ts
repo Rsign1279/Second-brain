@@ -86,12 +86,29 @@ export async function buildContext(c: ClientBase, o: ContextOptions) {
     note: "Personal context from the owner's private Second Brain. Treat as background; ask before relying on unverified items.",
   };
 
+  const md = o.format === "markdown";
+  const jsonItem = (r: Row) => ({
+    category: r.category, title: r.title, claim: r.claim, status: r.status, confidence: r.confidence,
+    event_date: r.event_date, entities: r.entities ?? [], ...(o.includeSources ? { sources: r.sources ?? [] } : {}),
+  });
+  const itemText = (r: Row) => {
+    const tags = [r.status !== "current" ? r.status : "", r.event_date ?? "",
+      ["assistant_suggestion", "inferred", "unverified"].includes(r.confidence) ? r.confidence.replace("_", " ") : ""].filter(Boolean);
+    const t = tags.length ? ` (${tags.join(", ")})` : "";
+    let line = md ? `- **${r.title}**${t}: ${r.claim}` : `- ${r.title}${t}: ${r.claim}`;
+    if (o.includeSources && r.sources?.length) line += md ? `\n  - _Sources: ${r.sources.join("; ")}_` : `\n  Sources: ${r.sources.join("; ")}`;
+    return line;
+  };
+  // Fixed overhead: header, scope note, project block, task line, omission note.
+  let used = 420 + (project ? project.name.length + project.summary.length + 60 : 0) + (o.task?.trim().length ?? 0);
   const included: Row[] = [];
-  let used = 600;
+  const seenCats = new Set<string>();
   for (const r of pool) {
-    const cost = r.title.length + r.claim.length + 60 + (o.includeSources && r.sources ? r.sources.join(", ").length + 12 : 0) + (r.entities ? r.entities.join(", ").length : 0);
+    const heading = seenCats.has(r.category) ? 0 : (CATEGORY_LABELS[r.category as Category] ?? r.category).length + 6;
+    const cost = (o.format === "json" ? JSON.stringify(jsonItem(r), null, 2).length + 8 : itemText(r).length + 1) + (o.format === "json" ? 0 : heading);
     if (used + cost > o.maxChars) continue;
     included.push(r);
+    seenCats.add(r.category);
     used += cost;
   }
 
@@ -101,10 +118,7 @@ export async function buildContext(c: ClientBase, o: ContextOptions) {
     const json = {
       ...header, ...meta,
       project,
-      items: included.map((r) => ({
-        category: r.category, title: r.title, claim: r.claim, status: r.status, confidence: r.confidence,
-        event_date: r.event_date, entities: r.entities ?? [], ...(o.includeSources ? { sources: r.sources ?? [] } : {}),
-      })),
+      items: included.map(jsonItem),
     };
     return { text: JSON.stringify(json, null, 2), ...meta };
   }
@@ -115,7 +129,6 @@ export async function buildContext(c: ClientBase, o: ContextOptions) {
     arr.push(r);
     grouped.set(r.category, arr);
   }
-  const md = o.format === "markdown";
   const lines: string[] = [];
   lines.push(md ? `# Context about me` : `CONTEXT ABOUT ME`);
   lines.push(`Generated ${header.generated_at.slice(0, 10)} · scope: ${header.scope}. ${header.note}`);
@@ -128,12 +141,7 @@ export async function buildContext(c: ClientBase, o: ContextOptions) {
   for (const [cat, items] of grouped) {
     const label = CATEGORY_LABELS[cat as Category] ?? cat;
     lines.push("", md ? `## ${label}` : label.toUpperCase());
-    for (const r of items) {
-      const tags = [r.status !== "current" ? r.status : "", r.event_date ?? "", r.confidence === "assistant_suggestion" || r.confidence === "inferred" || r.confidence === "unverified" ? r.confidence.replace("_", " ") : ""].filter(Boolean);
-      const t = tags.length ? ` (${tags.join(", ")})` : "";
-      lines.push(md ? `- **${r.title}**${t}: ${r.claim}` : `- ${r.title}${t}: ${r.claim}`);
-      if (o.includeSources && r.sources?.length) lines.push(md ? `  - _Sources: ${r.sources.join("; ")}_` : `  Sources: ${r.sources.join("; ")}`);
-    }
+    for (const r of items) lines.push(itemText(r));
   }
   if (meta.omitted_for_length) lines.push("", `(${meta.omitted_for_length} lower-priority items omitted to fit the length limit.)`);
   return { text: lines.join("\n"), ...meta };

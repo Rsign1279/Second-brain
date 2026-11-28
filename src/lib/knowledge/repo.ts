@@ -28,7 +28,7 @@ export async function overview(owner: Owner) {
   return withUser(owner.id, async (c) => {
     const [counts, projects, goals, recent, upcoming, decisions, sources, ledger, inbox, revisions] = await serial([
       () => c.query(`select category, status, count(*)::int as n from knowledge_units where review_state='approved' group by 1,2`),
-      () => c.query(`select e.id, e.name, e.summary, e.updated_at, count(ue.unit_id)::int as units,
+      () => c.query(`select e.id, e.name, e.summary, e.updated_at, count(u.id)::int as units,
                  max(u.updated_at) as last_activity,
                  coalesce(e.details->>'status','') as project_status
                from entities e left join unit_entities ue on ue.entity_id=e.id
@@ -107,6 +107,15 @@ export async function listUnits(owner: Owner, f: UnitFilter = {}) {
   });
 }
 
+/** Splits a query into positive text and "-word" exclusions; escapes LIKE wildcards with '!'. */
+export function parseQuery(query: string) {
+  const negRe = /(?:^|\s)-([\p{L}\p{N}_]{2,})/gu;
+  const negated = [...query.matchAll(negRe)].map((m) => m[1].toLowerCase());
+  const positive = query.replace(negRe, " ").trim() || query;
+  const likeSafe = positive.toLowerCase().replace(/[!%_]/g, (m) => "!" + m);
+  return { positive, negated, likeSafe };
+}
+
 export type SearchHit = UnitRow & { rank: number; excerpt: string; matched_via: string; entities: { id: string; name: string; kind: string }[] };
 
 /**
@@ -116,9 +125,14 @@ export type SearchHit = UnitRow & { rank: number; excerpt: string; matched_via: 
 export async function search(owner: Owner, q: string, f: UnitFilter = {}): Promise<{ hits: SearchHit[]; entities: EntityRow[] }> {
   const query = q.trim().slice(0, 500);
   if (!query) return { hits: [], entities: [] };
+  const { positive, negated, likeSafe } = parseQuery(query);
   return withUser(owner.id, async (c) => {
     const params: unknown[] = [query];
     const where = filterSql({ ...f }, params);
+    params.push(positive);
+    const pPos = `$${params.length}`;
+    params.push(negated);
+    const pNeg = `$${params.length}`;
     params.push(Math.min(f.limit ?? 50, 200));
     const { rows } = await c.query(
       `with q as (select websearch_to_tsquery('english', $1) as tsq, lower($1) as raw),
@@ -131,9 +145,9 @@ export async function search(owner: Owner, q: string, f: UnitFilter = {}): Promi
        scored as (
          select u.*,
            ts_rank_cd(u.search, q.tsq) * 2 as fts,
-           greatest(similarity(u.claim, $1), similarity(u.title, $1)) as trg,
+           greatest(similarity(u.claim, ${pPos}), similarity(u.title, ${pPos})) as trg,
            exists (select 1 from unit_entities ue where ue.unit_id = u.id and ue.entity_id in (select id from ent)) as via_entity,
-           position(lower(trim(both '"' from $1)) in lower(u.title || ' ' || u.claim || ' ' || u.original_wording)) > 0 as literal
+           position(lower(trim(both '"' from ${pPos})) in lower(u.title || ' ' || u.claim || ' ' || u.original_wording)) > 0 as literal
          from knowledge_units u, q
        )
        select ${UNIT_COLS},
@@ -143,15 +157,16 @@ export async function search(owner: Owner, q: string, f: UnitFilter = {}): Promi
          (select coalesce(json_agg(json_build_object('id',e.id,'name',e.name,'kind',e.kind)),'[]') from unit_entities ue join entities e on e.id=ue.entity_id where ue.unit_id=u.id) as entities
        from scored u
        where (u.fts > 0 or u.trg > 0.3 or u.via_entity or u.literal) and ${where}
+         and not exists (select 1 from unnest(${pNeg}::text[]) w where position(w in lower(u.title || ' ' || u.claim || ' ' || u.original_wording)) > 0)
        order by rank desc, u.updated_at desc
        limit $${params.length}`,
       params,
     );
-    const ents = await c.query(
-      `select * from entities e where lower(e.name) like '%' || lower($1) || '%' or similarity(e.name,$1) > 0.4
-         or exists (select 1 from unnest(e.aliases) a where lower(a) like '%' || lower($1) || '%')
-       order by similarity(e.name,$1) desc limit 10`,
-      [query],
+    const ents = positive.length < 3 ? { rows: [] } : await c.query(
+      `select * from entities e where lower(e.name) like '%' || $1 || '%' escape '!' or similarity(e.name,$2) > 0.4
+         or exists (select 1 from unnest(e.aliases) a where lower(a) like '%' || $1 || '%' escape '!')
+       order by similarity(e.name,$2) desc limit 10`,
+      [likeSafe, positive],
     );
     return { hits: rows as SearchHit[], entities: ents.rows as EntityRow[] };
   });
@@ -263,6 +278,8 @@ export async function resolveConflict(owner: Owner, keepId: string, otherId: str
 export async function deleteUnit(owner: Owner, id: string, eraseHistory = false) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error("not found");
   return withUser(owner.id, async (c) => {
+    // A unit that this one superseded becomes current again (history stays intact).
+    await c.query(`update knowledge_units set status='current', superseded_by=null where superseded_by=$1`, [id]);
     const r = await c.query(`delete from knowledge_units where id=$1`, [id]);
     if (r.rowCount !== 1) throw new Error("not found");
     if (eraseHistory) await c.query(`delete from knowledge_revisions where unit_id=$1`, [id]);
@@ -274,13 +291,16 @@ export async function reviewQueue(owner: Owner) {
     const { rows } = await c.query(
       `select ${UNIT_COLS},
          (select coalesce(json_agg(json_build_object('id',k.id,'title',k.title,'claim',k.claim,'status',k.status)),'[]')
-            from knowledge_units k where k.id<>u.id and k.review_state='approved' and k.category=u.category
-              and similarity(k.claim,u.claim) > 0.35 limit 3) as similar,
+            from (select k.id, k.title, k.claim, k.status from knowledge_units k
+                  where k.id<>u.id and k.review_state='approved' and k.category=u.category and similarity(k.claim,u.claim) > 0.35
+                  order by similarity(k.claim,u.claim) desc limit 3) k) as similar,
          (select l.reasoning from migration_ledger l where l.unit_id=u.id order by l.created_at desc limit 1) as reasoning,
-         (select l.candidate->>'conflicts_with' from migration_ledger l where l.unit_id=u.id order by l.created_at desc limit 1) as conflicts_with
+         (select l.candidate->>'conflicts_with' from migration_ledger l where l.unit_id=u.id order by l.created_at desc limit 1) as conflicts_with,
+         (select json_build_object('id',k.id,'title',k.title,'claim',k.claim,'status',k.status) from knowledge_units k
+            where k.id::text = (select l.candidate->>'conflicts_with' from migration_ledger l where l.unit_id=u.id order by l.created_at desc limit 1)) as counterpart
        from knowledge_units u where u.review_state in ('inbox','conflict') order by u.review_state desc, u.created_at limit 200`,
     );
-    return rows as (UnitRow & { similar: { id: string; title: string; claim: string; status: string }[]; reasoning: string | null; conflicts_with: string | null })[];
+    return rows as (UnitRow & { similar: { id: string; title: string; claim: string; status: string }[]; reasoning: string | null; conflicts_with: string | null; counterpart: { id: string; title: string; claim: string; status: string } | null })[];
   });
 }
 

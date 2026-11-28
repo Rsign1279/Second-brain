@@ -36,18 +36,18 @@ export function Panel({ children, className }: { children: ReactNode; className?
 
 const btnBase = "inline-flex items-center justify-center gap-1.5 rounded-md px-3 h-8 text-[13px] font-medium transition-colors disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap";
 export const btn = {
-  primary: cx(btnBase, "bg-accent text-white hover:opacity-90 dark:text-[#0d1530]"),
-  secondary: cx(btnBase, "border border-line-strong bg-panel hover:bg-sunken"),
+  primary: cx(btnBase, "bg-accent text-on-accent hover:opacity-90"),
+  secondary: cx(btnBase, "border border-field bg-panel hover:bg-sunken"),
   ghost: cx(btnBase, "hover:bg-sunken text-muted hover:text-text"),
-  danger: cx(btnBase, "border border-line-strong text-bad hover:bg-sunken"),
+  danger: cx(btnBase, "border border-field text-bad hover:bg-sunken"),
 };
 
 export function LinkButton({ href, children, variant = "secondary" }: { href: string; children: ReactNode; variant?: keyof typeof btn }) {
   return <Link href={href} className={btn[variant]}>{children}</Link>;
 }
 
-export const input = "h-8 w-full rounded-md border border-line-strong bg-panel px-2.5 text-[13px] placeholder:text-faint focus:border-accent focus:outline-none";
-export const textarea = "w-full rounded-md border border-line-strong bg-panel px-2.5 py-2 text-[13px] placeholder:text-faint focus:border-accent focus:outline-none";
+export const input = "h-8 w-full rounded-md border border-field bg-panel px-2.5 text-[13px] placeholder:text-faint focus:border-accent focus:outline-none";
+export const textarea = "w-full rounded-md border border-field bg-panel px-2.5 py-2 text-[13px] placeholder:text-faint focus:border-accent focus:outline-none";
 export const label = "mb-1 block text-[12px] font-medium text-muted";
 
 export function Badge({ children, tone = "neutral", title }: { children: ReactNode; tone?: "neutral" | "accent" | "ok" | "warn" | "bad"; title?: string }) {
@@ -92,7 +92,7 @@ export function Stat({ label: l, value, hint, href }: { label: string; value: Re
     <div className="min-w-0 px-4 py-3">
       <div className="text-[12px] text-muted">{l}</div>
       <div className="mt-0.5 text-[20px] font-semibold tabular-nums tracking-tight">{value}</div>
-      {hint ? <div className="mt-0.5 truncate text-[12px] text-faint">{hint}</div> : null}
+      {hint ? <div className="mt-0.5 text-[12px] leading-snug text-faint">{hint}</div> : null}
     </div>
   );
   return href ? <Link href={href} className="block hover:bg-sunken">{body}</Link> : body;
@@ -134,7 +134,7 @@ export function UnitList({ units, showCategory = true, empty }: { units: ListUni
               {showCategory ? <CategoryBadge category={u.category} /> : null}
               <StatusBadges status={u.status} confidence={u.confidence} sensitivity={u.sensitivity} review={u.review_state} />
               <span className="ml-auto shrink-0 text-[12px] tabular-nums text-faint">
-                {u.event_date ? fmtDate(u.event_date, u.date_precision) : relTime(u.updated_at)}
+                {u.event_date ? fmtDate(u.event_date, u.date_precision) : <span title="Last updated (no event date)">updated {relTime(u.updated_at)}</span>}
               </span>
             </div>
             {u.excerpt ? (

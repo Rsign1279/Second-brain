@@ -24,9 +24,14 @@ export function UnitForm({ unit, entities, selected, supersedes }: {
     () => entities.filter((e) => chosen.has(e.id) || (filter && e.name.toLowerCase().includes(filter.toLowerCase()))).slice(0, 30),
     [entities, filter, chosen],
   );
-  const u = unit ?? {};
+  const v = state.values;
+  const u: Unit = v
+    ? { ...unit, ...Object.fromEntries(Object.entries(v).filter(([k]) => k !== "entities")) as Unit,
+        details: unit?.details, event_date: (v.event_date as string) || null, event_date_end: (v.event_date_end as string) || null }
+    : unit ?? {};
+  const detailsText = v && typeof v.details === "string" ? v.details : undefined;
   return (
-    <form action={action} className="space-y-4">
+    <form key={state.attempt ?? 0} action={action} className="space-y-4">
       {u.id ? <input type="hidden" name="id" value={u.id} /> : null}
       {supersedes ? <input type="hidden" name="supersedes" value={supersedes} /> : null}
       <div className="grid gap-4 sm:grid-cols-[1fr_14rem]">
@@ -56,7 +61,7 @@ export function UnitForm({ unit, entities, selected, supersedes }: {
         </div>
         <div>
           <label htmlFor="event_date_end" className={label}>Event end (optional)</label>
-          <input id="event_date_end" name="event_date_end" type="date" defaultValue={u.event_date_end ?? ""} className={input} />
+          <input id="event_date_end" name="event_date_end" type="date" defaultValue={u.event_date_end ?? ""} min={u.event_date ?? undefined} className={input} />
         </div>
         <div>
           <label htmlFor="date_precision" className={label}>Date precision</label>
@@ -105,7 +110,7 @@ export function UnitForm({ unit, entities, selected, supersedes }: {
       </fieldset>
       <details>
         <summary className="cursor-pointer text-[13px] text-muted">Structured details (JSON)</summary>
-        <textarea name="details" rows={4} defaultValue={u.details && Object.keys(u.details).length ? JSON.stringify(u.details, null, 2) : ""} className={`${textarea} mt-2 font-mono text-[12px]`} placeholder='{"outcome": "…", "alternatives": ["…"]}' />
+        <textarea name="details" rows={4} defaultValue={detailsText ?? (u.details && Object.keys(u.details).length ? JSON.stringify(u.details, null, 2) : "")} className={`${textarea} mt-2 font-mono text-[12px]`} placeholder='{"outcome": "…", "alternatives": ["…"]}' />
       </details>
       {state.error ? (
         <p role="alert" className="text-bad">

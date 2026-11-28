@@ -23,7 +23,7 @@ export async function CategoryPage({ title, subtitle, groups, searchParams }: {
     <>
       <PageHeader title={title} subtitle={subtitle}
         actions={<LinkButton href={`/knowledge/new?category=${groups[0].categories[0]}`}>Add</LinkButton>} />
-      <div className="mb-6 flex gap-1" role="tablist" aria-label="Time scope">{tab("current", "Current")}{tab("historical", "Historical")}{tab("all", "All")}</div>
+      <nav className="mb-6 flex gap-1" aria-label="Time scope">{tab("current", "Current")}{tab("historical", "Historical")}{tab("all", "All")}</nav>
       {total === 0 ? <Empty title={`No ${view === "all" ? "" : view + " "}knowledge here yet`}>Knowledge in {groups.flatMap((g) => g.categories).map((c) => CATEGORY_LABELS[c]).join(", ")} appears here.</Empty> : null}
       {groups.map((g, i) => results[i].length ? (
         <Section key={g.title} title={`${g.title} (${results[i].length})`}>

@@ -55,7 +55,7 @@ export default async function MigrationPage(props: PageProps<"/migration">) {
 
       <Section title="Sources">
         <StatStrip items={[
-          { label: "Discovered", value: totalSources, hint: "all sources" },
+          { label: "All sources", value: totalSources, hint: "inventoried" },
           ...(["processed", "pending", "inaccessible", "excluded"] as const).map((s) => ({ label: s[0].toUpperCase() + s.slice(1), value: srcCount(s) })),
         ]} />
         {srcCount("discovered") ? <p className="mt-1 text-[12px] text-faint">{srcCount("discovered")} source(s) have status “discovered” and are not yet pending or processed.</p> : null}
