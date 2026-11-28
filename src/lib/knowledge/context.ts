@@ -112,12 +112,17 @@ export async function buildContext(c: ClientBase, o: ContextOptions) {
     used += cost;
   }
 
+  const openQ = await c.query<{ category: string; n: number }>(
+    `select category, count(*)::int as n from knowledge_units where review_state in ('inbox','conflict')
+       and (details->>'held' = 'true' or review_state = 'conflict') group by 1 order by 2 desc`);
+  const openQuestions = openQ.rows;
   const meta = { total_candidates: pool.length, included: included.length, omitted_for_length: pool.length - included.length };
 
   if (o.format === "json") {
     const json = {
       ...header, ...meta,
       project,
+      open_questions: openQuestions,
       items: included.map(jsonItem),
     };
     return { text: JSON.stringify(json, null, 2), ...meta };
@@ -142,6 +147,11 @@ export async function buildContext(c: ClientBase, o: ContextOptions) {
     const label = CATEGORY_LABELS[cat as Category] ?? cat;
     lines.push("", md ? `## ${label}` : label.toUpperCase());
     for (const r of items) lines.push(itemText(r));
+  }
+  if (openQuestions.length) {
+    const total = openQuestions.reduce((a, q) => a + q.n, 0);
+    lines.push("", md ? `_Open questions: ${total} unresolved item(s) the owner has not decided yet (${openQuestions.map((q) => `${CATEGORY_LABELS[q.category as Category] ?? q.category}: ${q.n}`).join(", ")}). Do not assume answers to them._`
+      : `Open questions: ${total} unresolved item(s) (${openQuestions.map((q) => `${q.category}: ${q.n}`).join(", ")}). Do not assume answers to them.`);
   }
   if (meta.omitted_for_length) lines.push("", `(${meta.omitted_for_length} lower-priority items omitted to fit the length limit.)`);
   return { text: lines.join("\n"), ...meta };

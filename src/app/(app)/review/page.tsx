@@ -22,6 +22,9 @@ function Card({ u }: { u: Item }) {
           <StatusBadges confidence={u.confidence} sensitivity={u.sensitivity} review={u.review_state} />
         </div>
         <p className="mt-1.5">{u.claim}</p>
+        {typeof u.details?.owner_question === "string" ? (
+          <p className="mt-2 rounded-md bg-accent-soft px-3 py-2 text-[13px] text-text"><span className="font-medium">Question for you: </span>{u.details.owner_question}</p>
+        ) : null}
         {u.reasoning ? <p className="mt-1.5 text-muted"><span className="text-faint">Why it is here: </span>{u.reasoning}</p> : null}
         {u.similar.length && !(isConflict && cp) ? (
           <div className="mt-3">
@@ -76,8 +79,9 @@ function Card({ u }: { u: Item }) {
 export default async function ReviewPage() {
   const owner = await requireOwner();
   const items = await reviewQueue(owner);
+  const held = items.filter((i) => i.review_state !== "conflict" && i.details?.held === true);
   const conflicts = items.filter((i) => i.review_state === "conflict");
-  const inbox = items.filter((i) => i.review_state !== "conflict");
+  const inbox = items.filter((i) => i.review_state !== "conflict" && i.details?.held !== true);
   return (
     <>
       <PageHeader title="Review inbox" subtitle={items.length ? `${items.length} item${items.length === 1 ? "" : "s"} waiting for a decision.` : undefined} />
@@ -89,6 +93,13 @@ export default async function ReviewPage() {
             <section className="mb-8">
               <h2 className="mb-2 text-[12px] font-semibold uppercase tracking-[0.06em] text-muted">Conflicts ({conflicts.length})</h2>
               <ul className="space-y-3">{conflicts.map((u) => <Card key={u.id} u={u} />)}</ul>
+            </section>
+          ) : null}
+          {held.length ? (
+            <section className="mb-8">
+              <h2 className="mb-1 text-[12px] font-semibold uppercase tracking-[0.06em] text-muted">Held for you ({held.length})</h2>
+              <p className="mb-2 text-[13px] text-muted">Facts that cannot be stated without information only you have. They stay out of search and AI context until you answer.</p>
+              <ul className="space-y-3">{held.map((u) => <Card key={u.id} u={u} />)}</ul>
             </section>
           ) : null}
           {inbox.length ? (
