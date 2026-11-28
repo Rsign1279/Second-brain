@@ -9,7 +9,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     (await c.query(`select count(*)::int n from knowledge_units where review_state in ('inbox','conflict')`)).rows[0].n as number);
   return (
     <div className="md:flex">
-      <Nav email={owner.email} reviewCount={reviewCount} />
+      <Nav reviewCount={reviewCount} />
       <main id="main" className="min-w-0 flex-1 px-4 pb-16 pt-6 md:px-10 md:pt-10">
         <div className="mx-auto max-w-5xl">{children}</div>
       </main>

@@ -1,28 +1,24 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { secretOk } from "@/lib/machine-auth";
 import { ZodError } from "zod";
-import { withUser } from "@/lib/db";
+import { pool, withUser } from "@/lib/db";
 import { exportBundle, importBundle } from "@/lib/knowledge/bundle";
 
 /**
  * Temporary machine endpoint for the one-time knowledge migration.
- * Exists only while MIGRATION_SECRET (≥32 chars) and OWNER_USER_ID are set.
+ * Exists only while MIGRATION_SECRET (≥32 chars) is set and an owner exists.
  * Runs as the owner under row-level security — never with a privileged role.
  * Remove MIGRATION_SECRET from the deployment once the migration is finished.
  */
-function authorized(req: Request): string | null {
-  const secret = process.env.MIGRATION_SECRET;
-  const owner = process.env.OWNER_USER_ID;
-  if (!secret || secret.length < 32 || !owner) return null;
-  const got = req.headers.get("x-migration-secret") ?? "";
-  const a = createHash("sha256").update(got).digest();
-  const b = createHash("sha256").update(secret).digest();
-  return timingSafeEqual(a, b) ? owner : null;
+async function authorized(req: Request): Promise<string | null> {
+  if (!secretOk(req)) return null;
+  const { rows } = await pool().query(`select owner_id from app_owner limit 1`);
+  return rows[0]?.owner_id ?? null;
 }
 
 const notFound = () => Response.json({ error: "not found" }, { status: 404, headers: { "cache-control": "no-store" } });
 
 export async function POST(req: Request) {
-  const owner = authorized(req);
+  const owner = await authorized(req);
   if (!owner) return notFound();
   if (Number(req.headers.get("content-length") ?? 0) > 20 * 1024 * 1024) return Response.json({ error: "too large" }, { status: 413 });
   const text = await req.text();
@@ -41,7 +37,7 @@ export async function POST(req: Request) {
 
 /** Read-back for verification after import. */
 export async function GET(req: Request) {
-  const owner = authorized(req);
+  const owner = await authorized(req);
   if (!owner) return notFound();
   const data = await withUser(owner, (c) => exportBundle(c));
   return Response.json(data, { headers: { "cache-control": "no-store" } });

@@ -7,16 +7,16 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "node scripts/gen-migrations.mjs && tsc --noEmit",
     "test": "vitest run",
     "test:e2e": "playwright test --trace off",
     "scan": "node scripts/scan-secrets.mjs",
     "check:bundle": "node scripts/check-bundle.mjs",
-    "db:reset": "node scripts/db-reset.mjs"
+    "db:reset": "node scripts/db-reset.mjs",
+    "prebuild": "node scripts/gen-migrations.mjs",
+    "pretest": "node scripts/gen-migrations.mjs"
   },
   "dependencies": {
-    "@supabase/ssr": "^0.12.7",
-    "@supabase/supabase-js": "^2.119.2",
     "next": "16.4.6",
     "react": "19.3.0",
     "react-dom": "19.3.0",

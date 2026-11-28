@@ -26,7 +26,7 @@ describe("row-level security coverage", () => {
     const a = await admin();
     const { rows } = await a.query(
       `select c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace
-       where n.nspname='public' and c.relkind='r' and c.relname <> 'app_owner'
+       where n.nspname='public' and c.relkind='r' and c.relname not in ('app_owner','login_attempts','schema_migrations')
          and not exists (select 1 from pg_policies p where p.schemaname='public' and p.tablename=c.relname)`);
     await a.end();
     expect(rows.map((r) => r.relname)).toEqual([]);
@@ -41,7 +41,7 @@ describe("row-level security coverage", () => {
   });
 });
 
-const TABLES = ["entities", "sources", "knowledge_units", "unit_entities", "source_refs", "knowledge_revisions", "migration_runs", "migration_ledger", "app_owner"];
+const TABLES = ["entities", "sources", "knowledge_units", "unit_entities", "source_refs", "knowledge_revisions", "migration_runs", "migration_ledger", "app_owner", "login_attempts", "schema_migrations"];
 
 describe("access boundaries", () => {
   it("owner can read their knowledge", async () => {
@@ -83,6 +83,11 @@ describe("access boundaries", () => {
   it("owner cannot write revisions directly (append-only via trigger)", async () => {
     await expect(asUser(OWNER, (c) => c.query(
       `insert into knowledge_revisions (owner_id, unit_id, op) values ($1, gen_random_uuid(), 'insert')`, [OWNER]))).rejects.toThrow();
+  });
+
+  it("API roles cannot read the password hash or login attempts", async () => {
+    await expect(asUser(OWNER, (c) => c.query(`select password_hash from app_owner`))).rejects.toThrow(/permission denied/);
+    await expect(asUser(OWNER, (c) => c.query(`select * from login_attempts`))).rejects.toThrow(/permission denied/);
   });
 
   it("owner cannot read or change app_owner", async () => {

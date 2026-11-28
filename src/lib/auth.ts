@@ -1,64 +1,37 @@
 import "server-only";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { createHmac, timingSafeEqual } from "node:crypto";
-import { createServerClient } from "@supabase/ssr";
-
-export type Owner = { id: string; email: string };
-
-export const TEST_COOKIE = "sb_test_session";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { pool } from "@/lib/db";
+import { hashPassword, verifyPassword } from "@/lib/password";
 
 /**
- * Test auth exists only so automated tests can run without a live Supabase
- * project. It is refused on Vercel and unless ALLOW_TEST_AUTH=1 is set.
+ * Built-in single-owner authentication. There is exactly one account (the row in
+ * app_owner); its scrypt password hash lives in the database. A session is an
+ * HMAC-signed cookie bound to the owner's session_version, so changing the
+ * password signs out every other session.
  */
-export function authMode(): "supabase" | "test" {
-  const mode = process.env.AUTH_MODE === "test" ? "test" : "supabase";
-  if (mode === "test" && (process.env.VERCEL || process.env.ALLOW_TEST_AUTH !== "1")) {
-    throw new Error("AUTH_MODE=test is not permitted in this environment");
-  }
-  return mode;
-}
+export type Owner = { id: string };
 
-export function ownerEmail(): string {
-  const e = (authMode() === "test" ? process.env.TEST_OWNER_EMAIL : process.env.OWNER_EMAIL) ?? "";
-  if (!e) throw new Error("OWNER_EMAIL is not configured");
-  return e.toLowerCase();
-}
+export const SESSION_COOKIE = "sb_session";
+const SESSION_DAYS = 30;
 
-/** The app never uses a browser Supabase client, so session cookies can be HttpOnly and Secure. */
-export function hardenCookie<T extends object | undefined>(options: T): T {
-  return { ...(options ?? {}), httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production" } as T;
-}
-
-export async function supabaseServer() {
-  const store = await cookies();
-  return createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
-    cookies: {
-      getAll: () => store.getAll(),
-      setAll: (list) => {
-        try {
-          for (const { name, value, options } of list) store.set(name, value, hardenCookie(options));
-        } catch {
-          // Called from a Server Component; proxy.ts refreshes cookies instead.
-        }
-      },
-    },
-  });
+function secret(): string {
+  const s = process.env.SESSION_SECRET;
+  if (!s || s.length < 32) throw new Error("SESSION_SECRET (≥32 chars) is not configured");
+  return s;
 }
 
 function sign(payload: string): string {
-  const secret = process.env.TEST_AUTH_SECRET;
-  if (!secret || secret.length < 16) throw new Error("TEST_AUTH_SECRET missing");
-  return createHmac("sha256", secret).update(payload).digest("base64url");
+  return createHmac("sha256", secret()).update(payload).digest("base64url");
 }
 
-export function makeTestSession(owner: Owner, ttlSeconds = 3600): string {
-  const payload = Buffer.from(JSON.stringify({ ...owner, exp: Math.floor(Date.now() / 1000) + ttlSeconds })).toString("base64url");
+export function makeSession(id: string, version: number, ttlSeconds = SESSION_DAYS * 86400): string {
+  const payload = Buffer.from(JSON.stringify({ id, v: version, exp: Math.floor(Date.now() / 1000) + ttlSeconds })).toString("base64url");
   return `${payload}.${sign(payload)}`;
 }
 
-export function readTestSession(token: string | undefined): Owner | null {
+export function readSession(token: string | undefined): { id: string; v: number } | null {
   if (!token) return null;
   const [payload, sig] = token.split(".");
   if (!payload || !sig) return null;
@@ -66,32 +39,27 @@ export function readTestSession(token: string | undefined): Owner | null {
   const got = Buffer.from(sig);
   if (expected.length !== got.length || !timingSafeEqual(expected, got)) return null;
   try {
-    const data = JSON.parse(Buffer.from(payload, "base64url").toString());
-    if (typeof data.exp !== "number" || data.exp < Date.now() / 1000) return null;
-    return { id: String(data.id), email: String(data.email) };
+    const d = JSON.parse(Buffer.from(payload, "base64url").toString());
+    if (typeof d.exp !== "number" || d.exp < Date.now() / 1000 || typeof d.id !== "string" || typeof d.v !== "number") return null;
+    return { id: d.id, v: d.v };
   } catch {
     return null;
   }
 }
 
-/** Returns the signed-in owner, or null. Non-owner accounts are treated as signed out. */
+async function ownerRow(): Promise<{ owner_id: string; password_hash: string | null; session_version: number } | null> {
+  // app_owner holds auth configuration only (no knowledge); read with the app's own connection.
+  const { rows } = await pool().query(`select owner_id, password_hash, session_version from app_owner limit 1`);
+  return rows[0] ?? null;
+}
+
+/** Returns the signed-in owner, or null. */
 export async function currentOwner(): Promise<Owner | null> {
-  const mode = authMode();
-  let user: Owner | null = null;
-  if (mode === "test") {
-    const store = await cookies();
-    user = readTestSession(store.get(TEST_COOKIE)?.value);
-  } else {
-    const sb = await supabaseServer();
-    const { data } = await sb.auth.getUser();
-    if (data.user?.email && data.user.email_confirmed_at) user = { id: data.user.id, email: data.user.email };
-    // When configured, the owner's Supabase user id must match too (RLS enforces the same id).
-    const ownerId = process.env.OWNER_USER_ID;
-    if (user && ownerId && user.id !== ownerId) return null;
-  }
-  if (!user) return null;
-  if (user.email.toLowerCase() !== ownerEmail()) return null;
-  return user;
+  const s = readSession((await cookies()).get(SESSION_COOKIE)?.value);
+  if (!s) return null;
+  const row = await ownerRow();
+  if (!row || row.owner_id !== s.id || row.session_version !== s.v) return null;
+  return { id: row.owner_id };
 }
 
 export async function requireOwner(): Promise<Owner> {
@@ -104,4 +72,52 @@ export async function requireOwner(): Promise<Owner> {
 export async function apiOwner(): Promise<Owner | Response> {
   const o = await currentOwner();
   return o ?? Response.json({ error: "unauthorized" }, { status: 401, headers: { "cache-control": "no-store" } });
+}
+
+async function clientKey(): Promise<string> {
+  const h = await headers();
+  const ip = (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || h.get("x-real-ip") || "unknown";
+  return createHash("sha256").update(`${secret()}:${ip}`).digest("hex").slice(0, 32);
+}
+
+const WINDOW = "15 minutes";
+const MAX_PER_CLIENT = 8;
+const MAX_GLOBAL = 60;
+
+/** Verifies the password with rate limiting; on success sets the session cookie. */
+export async function login(password: string): Promise<"ok" | "invalid" | "locked"> {
+  const client = await clientKey();
+  const p = pool();
+  const { rows } = await p.query(
+    `select count(*) filter (where client = $1)::int as mine, count(*)::int as total
+     from login_attempts where not ok and at > now() - $2::interval`, [client, WINDOW]);
+  if (rows[0].mine >= MAX_PER_CLIENT || rows[0].total >= MAX_GLOBAL) return "locked";
+  const row = await ownerRow();
+  const ok = await verifyPassword(password, row?.password_hash);
+  await p.query(`insert into login_attempts (client, ok) values ($1, $2)`, [client, ok]);
+  await p.query(`delete from login_attempts where at < now() - interval '7 days'`);
+  if (!ok || !row) return "invalid";
+  (await cookies()).set(SESSION_COOKIE, makeSession(row.owner_id, row.session_version), {
+    httpOnly: true, sameSite: "lax", path: "/", secure: process.env.NODE_ENV === "production", maxAge: SESSION_DAYS * 86400,
+  });
+  return "ok";
+}
+
+export async function logout() {
+  (await cookies()).delete(SESSION_COOKIE);
+}
+
+/** Changes the password after re-verifying the current one; signs out all other sessions. */
+export async function changePassword(owner: Owner, current: string, next: string): Promise<"ok" | "wrong" | "weak"> {
+  if (next.length < 12) return "weak";
+  const row = await ownerRow();
+  if (!row || row.owner_id !== owner.id || !(await verifyPassword(current, row.password_hash))) return "wrong";
+  const hash = await hashPassword(next);
+  const { rows } = await pool().query(
+    `update app_owner set password_hash=$1, password_updated_at=now(), session_version=session_version+1
+     where owner_id=$2 returning session_version`, [hash, owner.id]);
+  (await cookies()).set(SESSION_COOKIE, makeSession(owner.id, rows[0].session_version), {
+    httpOnly: true, sameSite: "lax", path: "/", secure: process.env.NODE_ENV === "production", maxAge: SESSION_DAYS * 86400,
+  });
+  return "ok";
 }

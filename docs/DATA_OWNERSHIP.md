@@ -2,7 +2,7 @@
 
 Your knowledge is yours in three independent forms:
 
-1. **The live database** (Supabase Postgres). Standard PostgreSQL; `pg_dump` works with your database password.
+1. **The live database** (PostgreSQL, Neon by default). Standard PostgreSQL; `pg_dump` works with the connection string.
 2. **Exports** from Settings → Data export:
    - **JSON bundle** — complete and restorable: entities (with aliases), sources, knowledge units (all metadata,
      event/recorded dates, supersession), entity links, evidence references, migration ledger, revision history.
@@ -17,13 +17,11 @@ Your knowledge is yours in three independent forms:
 
 - Into this app: Settings → Import & restore → choose the `.json` (or `.sbbackup`) file. Imports are idempotent —
   restoring twice never creates duplicates.
-- Into a fresh database anywhere: run `supabase/migrations/*.sql` on any PostgreSQL 16 (plus
-  `supabase/test-shim/00_supabase_shim.sql` if it is not Supabase), create the owner row in `app_owner`, deploy the
-  app, then import the JSON bundle.
+- Into a fresh database anywhere: deploy the app pointing at any PostgreSQL 16+, call `/api/setup` (runs
+  `db/migrations/*.sql` and creates the owner), sign in, then import the JSON bundle.
 - Without this app: the JSON is plain, documented data and the Markdown is readable as-is.
 
 ## Recommended routine
 
 - Monthly: download an encrypted backup to a drive you control and test-open it with the decrypt script.
-- Supabase's free tier pauses projects after about a week without activity. Signing in weekly, or a scheduled
-  export, keeps it active; a paused project can be resumed from the Supabase dashboard without data loss.
+- Free database tiers may suspend compute when idle; they resume automatically on the next request (no data loss).

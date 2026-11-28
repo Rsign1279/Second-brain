@@ -17,16 +17,16 @@ export function isLocalDatabase(url: string): boolean {
 }
 
 /**
- * TLS policy: local databases use no TLS; remote databases require a verified
- * certificate (DATABASE_CA_CERT). Unverified TLS is only possible with the
- * explicit, documented opt-out DATABASE_TLS_INSECURE=1.
+ * TLS policy: local databases use no TLS; remote databases always use verified TLS —
+ * against the system CA store by default (Neon, Vercel Postgres, RDS…), or against
+ * DATABASE_CA_CERT for a private CA. Unverified TLS only with DATABASE_TLS_INSECURE=1.
  */
 export function sslConfig(url: string, env: NodeJS.ProcessEnv = process.env) {
   if (isLocalDatabase(url)) return undefined;
   const ca = env.DATABASE_CA_CERT?.replace(/\\n/g, "\n");
   if (ca) return { ca, rejectUnauthorized: true };
   if (env.DATABASE_TLS_INSECURE === "1") return { rejectUnauthorized: false };
-  throw new Error("DATABASE_CA_CERT is required for a remote database (or set DATABASE_TLS_INSECURE=1 knowingly)");
+  return { rejectUnauthorized: true };
 }
 
 function makePool(): Pool {

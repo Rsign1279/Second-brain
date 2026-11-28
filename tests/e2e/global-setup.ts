@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import pg from "pg";
 import { importBundle } from "../../src/lib/knowledge/bundle";
 import { claimHash } from "../../src/lib/knowledge/normalize";
+import { hashPassword } from "../../src/lib/password";
+import { E2E_PASSWORD } from "./helpers";
 
 const OWNER = "11111111-1111-4111-8111-111111111111";
 const CONFLICT_CLAIM = "Won first place at a 2025 regional hackathon with Orion Tracker.";
@@ -12,8 +14,7 @@ export default async function setup() {
   const url = process.env.E2E_DATABASE_URL ?? "postgresql://postgres@localhost:54329/sb_e2e";
   const c = new pg.Client({ connectionString: url });
   await c.connect();
-  await c.query(`insert into auth.users (id,email) values ($1,'owner@example.test')`, [OWNER]);
-  await c.query(`insert into app_owner (owner_id) values ($1)`, [OWNER]);
+  await c.query(`insert into app_owner (owner_id, password_hash) values ($1, $2)`, [OWNER, await hashPassword(E2E_PASSWORD)]);
   await c.query("begin");
   await c.query("set local role authenticated");
   await c.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: OWNER })]);

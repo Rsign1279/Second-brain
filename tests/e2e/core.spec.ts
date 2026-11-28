@@ -19,17 +19,16 @@ test("signed-out visitors are redirected and APIs refuse them", async ({ page, r
 });
 
 test("a forged session cookie is rejected", async ({ page, context }) => {
-  await context.addCookies([{ name: "sb_test_session", value: "eyJpZCI6IjExMTExMTExLTExMTEtNDExMS04MTExLTExMTExMTExMTExMSIsImVtYWlsIjoib3duZXJAZXhhbXBsZS50ZXN0IiwiZXhwIjo5OTk5OTk5OTk5fQ.forged", url: "http://localhost:3200" }]);
+  await context.addCookies([{ name: "sb_session", value: "eyJpZCI6IjExMTExMTExLTExMTEtNDExMS04MTExLTExMTExMTExMTExMSIsImVtYWlsIjoib3duZXJAZXhhbXBsZS50ZXN0IiwiZXhwIjo5OTk5OTk5OTk5fQ.forged", url: "http://localhost:3200" }]);
   await page.goto("/");
   await expect(page).toHaveURL(/\/login$/);
 });
 
 test("wrong password is refused", async ({ page }) => {
   await page.goto("/login");
-  await page.getByLabel("Email", { exact: true }).fill("owner@example.test");
   await page.getByLabel("Password", { exact: true }).fill("wrong-password");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByText("Invalid email or password")).toBeVisible();
+  await expect(page.getByText("Incorrect password.")).toBeVisible();
 });
 
 test("owner journey: overview, create, duplicate guard, edit, search, project, evidence, sign out", async ({ page }) => {

@@ -5,14 +5,7 @@ const DB = process.env.E2E_DATABASE_URL ?? "postgresql://postgres@localhost:5432
 
 export const testEnv = {
   DATABASE_URL: DB,
-  AUTH_MODE: "test",
-  ALLOW_TEST_AUTH: "1",
-  TEST_AUTH_SECRET: "e2e-test-secret-0123456789",
-  TEST_OWNER_ID: "11111111-1111-4111-8111-111111111111",
-  TEST_OWNER_EMAIL: "owner@example.test",
-  TEST_OWNER_PASSWORD: "correct horse battery staple",
-  NEXT_PUBLIC_SUPABASE_URL: "http://localhost:9",
-  NEXT_PUBLIC_SUPABASE_ANON_KEY: "not-used-in-test-mode",
+  SESSION_SECRET: "e2e-session-secret-0123456789abcdef0123456789",
 };
 
 export default defineConfig({

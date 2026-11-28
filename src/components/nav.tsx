@@ -33,7 +33,7 @@ function active(path: string, href: string) {
   return href === "/" ? path === "/" : path === href || path.startsWith(href + "/");
 }
 
-export function Nav({ email, reviewCount }: { email: string; reviewCount: number }) {
+export function Nav({ reviewCount }: { reviewCount: number }) {
   const path = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -105,7 +105,7 @@ export function Nav({ email, reviewCount }: { email: string; reviewCount: number
         ))}
       </nav>
       <div className="border-t border-line px-3 py-3 text-[12px] text-muted">
-        <div className="truncate" title={email}>{email}</div>
+        <div className="truncate">Signed in (owner)</div>
         <div className="mt-2 flex items-center gap-2">
           <ThemeToggle />
           <form action="/auth/signout" method="post">

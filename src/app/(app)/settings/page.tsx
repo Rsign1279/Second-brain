@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { authMode, requireOwner } from "@/lib/auth";
+import { requireOwner } from "@/lib/auth";
 import { auditLog } from "@/lib/knowledge/repo";
 import { btn, Empty, fmtDate, PageHeader, Panel, Section } from "@/components/ui";
 import { EncryptedBackup, ImportRestore } from "./backup-tools";
@@ -9,30 +9,16 @@ export const metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   const owner = await requireOwner();
-  const mode = authMode();
   const audit = await auditLog(owner, 100);
 
   return (
     <>
       <PageHeader title="Settings" subtitle="Account, security, and ownership of your data." />
 
-      <Section title="Account">
+      <Section title="Account & security">
         <Panel className="p-4">
-          <p>Signed in as <strong className="font-medium">{owner.email}</strong></p>
-          <p className="mt-1 text-muted">
-            {mode === "supabase"
-              ? "Authentication is handled by Supabase. Only this owner account can read or write data."
-              : "Test authentication mode is active (local development and automated tests only)."}
-          </p>
-        </Panel>
-      </Section>
-
-      <Section title="Security">
-        <Panel className="p-4">
-          {mode === "test" ? (
-            <p className="mb-3 text-muted">The password is managed by environment configuration in test mode and cannot be changed here.</p>
-          ) : null}
-          <PasswordForm disabled={mode === "test"} />
+          <p className="mb-3 text-muted">This is a single-owner app with built-in password sign-in. There is no sign-up and no other account. Changing the password signs out every other device.</p>
+          <PasswordForm />
         </Panel>
       </Section>
 

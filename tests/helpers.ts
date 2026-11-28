@@ -30,7 +30,6 @@ export async function asUser<T>(sub: string | null, fn: (c: pg.Client) => Promis
 
 export async function seedOwner() {
   const a = await admin();
-  await a.query(`insert into auth.users (id,email) values ($1,'owner@example.test'),($2,'intruder@example.test') on conflict do nothing`, [OWNER, OTHER]);
   await a.query(`insert into app_owner (owner_id) values ($1) on conflict do nothing`, [OWNER]);
   await a.end();
 }

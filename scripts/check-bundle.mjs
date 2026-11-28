@@ -4,8 +4,8 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 const root = ".next/static";
-const NEEDLES = [/DATABASE_URL/, /SUPABASE_SERVICE_ROLE/, /service_role/, /TEST_AUTH_SECRET/, /TEST_OWNER_PASSWORD/, /set local role authenticated/, /postgres(?:ql)?:\/\//];
-const values = ["DATABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "TEST_AUTH_SECRET", "TEST_OWNER_PASSWORD"].map((k) => process.env[k]).filter((v) => v && v.length > 8);
+const NEEDLES = [/DATABASE_URL/, /SESSION_SECRET/, /MIGRATION_SECRET/, /password_hash/, /scrypt\$/, /set local role authenticated/, /postgres(?:ql)?:\/\//];
+const values = ["DATABASE_URL", "SESSION_SECRET", "MIGRATION_SECRET"].map((k) => process.env[k]).filter((v) => v && v.length > 8);
 let hits = 0;
 function walk(d) {
   for (const n of readdirSync(d)) {

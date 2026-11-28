@@ -8,9 +8,9 @@ describe("database TLS policy", () => {
     expect(isLocalDatabase("postgresql://u:p@localhost.attacker.tld/db")).toBe(false);
     expect(isLocalDatabase("postgresql://u:p@127.0.0.1.nip.io/db")).toBe(false);
   });
-  it("requires a CA for remote databases unless explicitly opted out", () => {
-    const url = "postgresql://u:p@aws-0-us-east-1.pooler.supabase.com:6543/postgres";
-    expect(() => sslConfig(url, {} as NodeJS.ProcessEnv)).toThrow(/DATABASE_CA_CERT/);
+  it("always verifies TLS for remote databases unless explicitly opted out", () => {
+    const url = "postgresql://u:p@ep-example-123.us-east-2.aws.neon.tech/neondb";
+    expect(sslConfig(url, {} as NodeJS.ProcessEnv)).toEqual({ rejectUnauthorized: true });
     expect(sslConfig(url, { DATABASE_CA_CERT: "-----BEGIN CERTIFICATE-----x" } as unknown as NodeJS.ProcessEnv)).toMatchObject({ rejectUnauthorized: true });
     expect(sslConfig(url, { DATABASE_TLS_INSECURE: "1" } as unknown as NodeJS.ProcessEnv)).toMatchObject({ rejectUnauthorized: false });
   });

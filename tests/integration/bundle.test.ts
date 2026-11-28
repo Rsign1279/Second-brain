@@ -84,7 +84,6 @@ describe("export and restore", () => {
     const restoreUrl = "postgresql://postgres@localhost:54329/sb_restore";
     const a = new pg.Client({ connectionString: restoreUrl });
     await a.connect();
-    await a.query(`insert into auth.users (id,email) values ($1,'owner@example.test')`, [OWNER]);
     await a.query(`insert into app_owner (owner_id) values ($1)`, [OWNER]);
     await a.end();
 

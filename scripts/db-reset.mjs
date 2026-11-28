@@ -1,5 +1,5 @@
-// Creates a fresh local database with the Supabase shim + all migrations.
-// Usage: node scripts/db-reset.mjs <dbname>   (uses PG* env vars / localhost:54329)
+// Creates a fresh local database with all migrations applied.
+// Usage: node scripts/db-reset.mjs <dbname>   (LOCAL_PG_URL, default localhost:54329)
 import { readFileSync, readdirSync } from "node:fs";
 import pg from "pg";
 
@@ -13,9 +13,10 @@ await admin.query(`create database ${name}`);
 await admin.end();
 const c = new pg.Client({ connectionString: base.replace(/\/[^/]*$/, `/${name}`) });
 await c.connect();
-await c.query(readFileSync("supabase/test-shim/00_supabase_shim.sql", "utf8"));
-for (const f of readdirSync("supabase/migrations").filter((f) => f.endsWith(".sql")).sort()) {
-  await c.query(readFileSync(`supabase/migrations/${f}`, "utf8"));
+await c.query(`create table if not exists schema_migrations (name text primary key, applied_at timestamptz not null default now())`);
+for (const f of readdirSync("db/migrations").filter((f) => f.endsWith(".sql")).sort()) {
+  await c.query(readFileSync(`db/migrations/${f}`, "utf8"));
+  await c.query(`insert into schema_migrations (name) values ($1) on conflict do nothing`, [f]);
 }
 await c.end();
 console.log(`database ${name} ready`);

@@ -1,13 +1,16 @@
--- LOCAL/CI ONLY. Emulates the parts of Supabase that migrations rely on:
--- roles anon/authenticated and auth.uid() reading request.jwt.claims.
--- Never applied to a real Supabase project (those already provide these).
+-- Base objects the schema relies on, for any PostgreSQL 16+ (Neon, Vercel Postgres, RDS, local).
+-- Roles `anon` and `authenticated` and auth.uid() (which reads the per-transaction
+-- request.jwt.claims setting written by the app's withUser()).
 do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;
   if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
-  if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role nologin bypassrls; end if;
+end $$;
+-- The connecting (migration/app) role must be able to SET ROLE authenticated.
+do $$ begin
+  execute format('grant authenticated to %I', current_user);
+exception when others then null; -- already a member / superuser
 end $$;
 create schema if not exists auth;
-create table if not exists auth.users (id uuid primary key, email text unique);
 create or replace function auth.uid() returns uuid language sql stable as $$
   select nullif(current_setting('request.jwt.claims', true)::json->>'sub', '')::uuid
 $$;

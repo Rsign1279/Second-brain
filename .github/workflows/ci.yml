@@ -25,17 +25,12 @@ jobs:
         run: node scripts/scan-secrets.mjs
       - uses: gitleaks/gitleaks-action@v2
         env: { GITHUB_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
-      - run: npx tsc --noEmit
+      - run: npm run typecheck
       - run: npx eslint .
       - name: Unit + integration tests (RLS, import idempotence, restore)
-        run: npx vitest run
-      - name: Build (test auth mode for E2E)
-        run: npx next build
-        env:
-          AUTH_MODE: test
-          ALLOW_TEST_AUTH: "1"
-          NEXT_PUBLIC_SUPABASE_URL: http://localhost:9
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: not-used
+        run: npm test
+      - name: Build
+        run: npm run build
       - name: Client bundle must not contain server secrets
         run: node scripts/check-bundle.mjs
       - run: npx playwright install --with-deps chromium
