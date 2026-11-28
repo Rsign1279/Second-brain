@@ -1,10 +1,12 @@
 import { redirect } from "next/navigation";
-import { currentOwner } from "@/lib/auth";
+import { currentOwner, ownerRow } from "@/lib/auth";
+import { databaseUrl } from "@/lib/db";
 import { LoginForm } from "./form";
 
 export const metadata = { title: "Sign in" };
 
 export default async function LoginPage() {
+  if (!databaseUrl() || !(await ownerRow())) redirect("/setup");
   if (await currentOwner()) redirect("/");
   return (
     <main className="flex min-h-dvh items-center justify-center px-4">

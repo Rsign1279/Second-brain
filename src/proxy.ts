@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC = [/^\/login$/, /^\/manifest\.webmanifest$/, /^\/icon/, /^\/favicon/, /^\/api\/health$/, /^\/api\/migrate$/, /^\/api\/setup$/];
+const PUBLIC = [/^\/login$/, /^\/setup$/, /^\/manifest\.webmanifest$/, /^\/icon/, /^\/favicon/, /^\/api\/health$/, /^\/api\/migrate$/, /^\/api\/setup$/];
 
 function csp(nonce: string) {
   const dev = process.env.NODE_ENV === "development";

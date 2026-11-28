@@ -1,7 +1,7 @@
 import "server-only";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { pool } from "@/lib/db";
 import { hashPassword, verifyPassword } from "@/lib/password";
 
@@ -16,26 +16,34 @@ export type Owner = { id: string };
 export const SESSION_COOKIE = "sb_session";
 const SESSION_DAYS = 30;
 
-function secret(): string {
-  const s = process.env.SESSION_SECRET;
-  if (!s || s.length < 32) throw new Error("SESSION_SECRET (≥32 chars) is not configured");
-  return s;
+let cachedSecret: string | null = null;
+
+/** SESSION_SECRET if configured; otherwise a random key generated once and kept in app_secrets. */
+async function secret(): Promise<string> {
+  const env = process.env.SESSION_SECRET;
+  if (env && env.length >= 32) return env;
+  if (cachedSecret) return cachedSecret;
+  const p = pool();
+  await p.query(`insert into app_secrets (name, value) values ('session_key', $1) on conflict (name) do nothing`, [randomBytes(48).toString("base64url")]);
+  const { rows } = await p.query(`select value from app_secrets where name = 'session_key'`);
+  cachedSecret = rows[0].value as string;
+  return cachedSecret;
 }
 
-function sign(payload: string): string {
-  return createHmac("sha256", secret()).update(payload).digest("base64url");
+async function sign(payload: string): Promise<string> {
+  return createHmac("sha256", await secret()).update(payload).digest("base64url");
 }
 
-export function makeSession(id: string, version: number, ttlSeconds = SESSION_DAYS * 86400): string {
+export async function makeSession(id: string, version: number, ttlSeconds = SESSION_DAYS * 86400): Promise<string> {
   const payload = Buffer.from(JSON.stringify({ id, v: version, exp: Math.floor(Date.now() / 1000) + ttlSeconds })).toString("base64url");
-  return `${payload}.${sign(payload)}`;
+  return `${payload}.${await sign(payload)}`;
 }
 
-export function readSession(token: string | undefined): { id: string; v: number } | null {
+export async function readSession(token: string | undefined): Promise<{ id: string; v: number } | null> {
   if (!token) return null;
   const [payload, sig] = token.split(".");
   if (!payload || !sig) return null;
-  const expected = Buffer.from(sign(payload));
+  const expected = Buffer.from(await sign(payload));
   const got = Buffer.from(sig);
   if (expected.length !== got.length || !timingSafeEqual(expected, got)) return null;
   try {
@@ -47,15 +55,20 @@ export function readSession(token: string | undefined): { id: string; v: number 
   }
 }
 
-async function ownerRow(): Promise<{ owner_id: string; password_hash: string | null; session_version: number } | null> {
+export async function ownerRow(): Promise<{ owner_id: string; password_hash: string | null; session_version: number } | null> {
   // app_owner holds auth configuration only (no knowledge); read with the app's own connection.
-  const { rows } = await pool().query(`select owner_id, password_hash, session_version from app_owner limit 1`);
-  return rows[0] ?? null;
+  try {
+    const { rows } = await pool().query(`select owner_id, password_hash, session_version from app_owner limit 1`);
+    return rows[0] ?? null;
+  } catch (e) {
+    if ((e as { code?: string }).code === "42P01") return null; // not set up yet (tables missing)
+    throw e;
+  }
 }
 
 /** Returns the signed-in owner, or null. */
 export async function currentOwner(): Promise<Owner | null> {
-  const s = readSession((await cookies()).get(SESSION_COOKIE)?.value);
+  const s = await readSession((await cookies()).get(SESSION_COOKIE)?.value);
   if (!s) return null;
   const row = await ownerRow();
   if (!row || row.owner_id !== s.id || row.session_version !== s.v) return null;
@@ -77,7 +90,7 @@ export async function apiOwner(): Promise<Owner | Response> {
 async function clientKey(): Promise<string> {
   const h = await headers();
   const ip = (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || h.get("x-real-ip") || "unknown";
-  return createHash("sha256").update(`${secret()}:${ip}`).digest("hex").slice(0, 32);
+  return createHash("sha256").update(`${await secret()}:${ip}`).digest("hex").slice(0, 32);
 }
 
 const WINDOW = "15 minutes";
@@ -97,7 +110,7 @@ export async function login(password: string): Promise<"ok" | "invalid" | "locke
   await p.query(`insert into login_attempts (client, ok) values ($1, $2)`, [client, ok]);
   await p.query(`delete from login_attempts where at < now() - interval '7 days'`);
   if (!ok || !row) return "invalid";
-  (await cookies()).set(SESSION_COOKIE, makeSession(row.owner_id, row.session_version), {
+  (await cookies()).set(SESSION_COOKIE, await makeSession(row.owner_id, row.session_version), {
     httpOnly: true, sameSite: "lax", path: "/", secure: process.env.NODE_ENV === "production", maxAge: SESSION_DAYS * 86400,
   });
   return "ok";
@@ -116,8 +129,29 @@ export async function changePassword(owner: Owner, current: string, next: string
   const { rows } = await pool().query(
     `update app_owner set password_hash=$1, password_updated_at=now(), session_version=session_version+1
      where owner_id=$2 returning session_version`, [hash, owner.id]);
-  (await cookies()).set(SESSION_COOKIE, makeSession(owner.id, rows[0].session_version), {
+  (await cookies()).set(SESSION_COOKIE, await makeSession(owner.id, rows[0].session_version), {
     httpOnly: true, sameSite: "lax", path: "/", secure: process.env.NODE_ENV === "production", maxAge: SESSION_DAYS * 86400,
   });
+  return "ok";
+}
+
+/** First-run setup: needs SETUP_CODE (set at deploy time). Runs migrations, creates the owner once, signs in. */
+export async function firstRunSetup(code: string, password: string): Promise<"ok" | "bad_code" | "exists" | "weak" | "no_code_configured"> {
+  const expected = process.env.SETUP_CODE ?? process.env.MIGRATION_SECRET ?? "";
+  if (expected.length < 12) return "no_code_configured";
+  const a = createHash("sha256").update(code).digest(), b = createHash("sha256").update(expected).digest();
+  if (!timingSafeEqual(a, b)) return "bad_code";
+  if (password.length < 12) return "weak";
+  const { migrate } = await import("@/lib/migrate");
+  const client = await pool().connect();
+  try {
+    await migrate(client);
+    if ((await client.query(`select 1 from app_owner limit 1`)).rowCount) return "exists";
+    const id = (await import("node:crypto")).randomUUID();
+    await client.query(`insert into app_owner (owner_id, password_hash, password_updated_at) values ($1, $2, now())`, [id, await hashPassword(password)]);
+  } finally {
+    client.release();
+  }
+  await login(password);
   return "ok";
 }

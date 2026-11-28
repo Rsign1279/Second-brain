@@ -29,8 +29,13 @@ export function sslConfig(url: string, env: NodeJS.ProcessEnv = process.env) {
   return { rejectUnauthorized: true };
 }
 
+/** The connection string: DATABASE_URL, or the variables set by Vercel's Postgres (Neon) integration. */
+export function databaseUrl(): string | undefined {
+  return process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.POSTGRES_PRISMA_URL || undefined;
+}
+
 function makePool(): Pool {
-  const url = process.env.DATABASE_URL;
+  const url = databaseUrl();
   if (!url) throw new Error("DATABASE_URL is not configured");
   const cleaned = url.replace(/([?&])sslmode=[^&]*&?/, "$1").replace(/[?&]$/, "");
   const p = new Pool({

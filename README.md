@@ -8,6 +8,17 @@ It runs as a responsive web app (desktop, tablet, phone) on Vercel with any Post
 > This repository contains **code only**. Personal knowledge lives in your database and in your own
 > exports/backups — never in git. `scripts/scan-secrets.mjs` (pre-commit + CI) blocks data files and credentials.
 
+## Deploy (no command line)
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2FRsign1279%2FSecond-brain&env=SETUP_CODE&envDescription=Any%20secret%20phrase%20%2812%2B%20characters%29%20that%20you%20will%20type%20once%20on%20the%20setup%20page)
+
+1. Click the button, sign in to Vercel, and type any secret phrase as `SETUP_CODE`.
+2. In the new project open **Storage → Postgres (Neon) → Connect**, then **Redeploy**.
+3. Open your site: it goes to `/setup`. Enter the setup code, choose your password. Done.
+4. Settings → Import & restore → load your knowledge bundle (`.json`).
+
+The session key is generated automatically and stored in the database; nothing else needs configuring.
+
 ## What's inside
 
 | Area | Where |

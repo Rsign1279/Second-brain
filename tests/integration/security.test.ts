@@ -26,7 +26,7 @@ describe("row-level security coverage", () => {
     const a = await admin();
     const { rows } = await a.query(
       `select c.relname from pg_class c join pg_namespace n on n.oid=c.relnamespace
-       where n.nspname='public' and c.relkind='r' and c.relname not in ('app_owner','login_attempts','schema_migrations')
+       where n.nspname='public' and c.relkind='r' and c.relname not in ('app_owner','login_attempts','schema_migrations','app_secrets')
          and not exists (select 1 from pg_policies p where p.schemaname='public' and p.tablename=c.relname)`);
     await a.end();
     expect(rows.map((r) => r.relname)).toEqual([]);
@@ -41,7 +41,7 @@ describe("row-level security coverage", () => {
   });
 });
 
-const TABLES = ["entities", "sources", "knowledge_units", "unit_entities", "source_refs", "knowledge_revisions", "migration_runs", "migration_ledger", "app_owner", "login_attempts", "schema_migrations"];
+const TABLES = ["entities", "sources", "knowledge_units", "unit_entities", "source_refs", "knowledge_revisions", "migration_runs", "migration_ledger", "app_owner", "login_attempts", "schema_migrations", "app_secrets"];
 
 describe("access boundaries", () => {
   it("owner can read their knowledge", async () => {
